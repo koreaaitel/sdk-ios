@@ -161,18 +161,25 @@ final class VoiceClientTests: XCTestCase {
         _ = try await t.next { $0.method == "REGISTER" }
 
         _ = try XCTUnwrap(client.handleIncomingPush(pushPayload(callID: "0b1c2d3e-4f50-4617-8829-3a4b5c6d7e8f")))
-        let rereg = try await t.next { $0.method == "REGISTER" }
-        XCTAssertEqual(t.connects, 2, "착신 푸시는 연결을 새로 연다")
-        XCTAssertNotNil(SIPURI(parsing: SIPNameAddr(parsing: rereg.headers.first("Contact")!)!.uri)!.params.value("pn-prid"), "새 연결에서도 RFC 8599 바인딩을 싣는다")
-        t.deliver(reply(to: rereg, 200, "OK", extra: [
-            ("Contact", rereg.headers.first("Contact")!.replacingOccurrences(of: "expires=604800", with: "expires=3600")),
-            ("Feature-Caps", "*;+sip.pns=\"apns\""),
-        ]))
+        // 새 소켓 하나에서 기존 요청의 재시도와 푸시 재등록이 각각 응답을 기다린다.
+        var branches = Set<String>()
+        for _ in 0..<2 {
+            let rereg = try await t.next { $0.method == "REGISTER" }
+            let branch = try XCTUnwrap(rereg.topViaBranch)
+            XCTAssertTrue(branches.insert(branch).inserted)
+            let contact = try XCTUnwrap(rereg.headers.first("Contact"))
+            XCTAssertNotNil(SIPURI(parsing: SIPNameAddr(parsing: contact)!.uri)!.params.value("pn-prid"))
+            t.deliver(reply(to: rereg, 200, "OK", extra: [
+                ("Contact", contact.replacingOccurrences(of: "expires=604800", with: "expires=3600")),
+                ("Feature-Caps", "*;+sip.pns=\"apns\""),
+            ]))
+        }
+        XCTAssertEqual(t.connects, 2, "착신 푸시와 재시도가 새 연결 하나를 공유한다")
+        let retried = try await stale.value
+        XCTAssertEqual(retried, .registered(expires: 3600, pushSupported: true))
         let registeredAgain = await eventually { client.registrationState == .registered(expires: 3600, pushSupported: true) }
         XCTAssertTrue(registeredAgain)
 
-        // 버린 연결의 등록은 바로 끝나고, 새 연결의 상태를 실패로 덮지 않는다.
-        _ = try? await stale.value
         XCTAssertEqual(client.registrationState, .registered(expires: 3600, pushSupported: true))
         XCTAssertFalse(d.registrations.contains { if case .failed = $0 { return true } else { return false } })
 
