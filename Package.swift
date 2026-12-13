@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "KoreaAITelVoice",
-    platforms: [.iOS(.v15), .macOS(.v12)],
+    platforms: [.iOS(.v15), .macOS(.v13)],
     products: [.library(name: "KoreaAITelVoice", targets: ["KoreaAITelVoice"])],
     dependencies: [
         .package(url: "https://github.com/stasel/WebRTC", exact: "156.0.0"),

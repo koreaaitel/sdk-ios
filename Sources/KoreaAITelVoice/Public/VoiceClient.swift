@@ -150,7 +150,11 @@ public final class VoiceClient {
         let ua = SIPUserAgent(config: uaConfig, transport: makeTransport(credential.webSocketURL))
         let events = await ua.eventStream()
         let task = Task { [weak self] in
-            for await e in events { self?.handle(e) }
+            for await e in events {
+                // 기존 연결에서 이미 큐에 들어간 종료 이벤트가 새 연결을 지우지 않도록 한다.
+                guard !Task.isCancelled else { break }
+                self?.handle(e)
+            }
         }
         do {
             try await ua.start()
