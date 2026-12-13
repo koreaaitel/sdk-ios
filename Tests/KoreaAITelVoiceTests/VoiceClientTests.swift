@@ -61,6 +61,27 @@ final class VoiceClientTests: XCTestCase {
         XCTAssertEqual(client.registrationState, s)
     }
 
+    func testPublicWebSocketUsesAssignedAccountRealmForRegisterAndDigest() async throws {
+        var credential = testCredential
+        credential.webSocketURL = try XCTUnwrap(URL(string: "wss://sip.koreaaitel.com:5063"))
+        credential.realm = "test-account.sip.koreaaitel.com"
+        let (client, transport, _, _) = makeClient(credential: credential)
+        let push = self.push
+        let registration = Task { try await client.register(push: push) }
+        let first = try await transport.next { $0.method == "REGISTER" }
+        XCTAssertEqual(first.requestURI, "sip:test-account.sip.koreaaitel.com")
+        XCTAssertEqual(first.headers.first("To"), "<sip:\(credential.username)@test-account.sip.koreaaitel.com>")
+        transport.deliver(reply(to: first, 401, "Unauthorized", toTag: nil, extra: [
+            ("WWW-Authenticate", "Digest realm=\"test-account.sip.koreaaitel.com\", nonce=\"n1\", qop=\"auth\"")
+        ]))
+        let second = try await transport.next { $0.method == "REGISTER" }
+        let authorization = try XCTUnwrap(second.headers.first("Authorization"))
+        XCTAssertTrue(authorization.contains("realm=\"test-account.sip.koreaaitel.com\""))
+        XCTAssertTrue(authorization.contains("uri=\"sip:test-account.sip.koreaaitel.com\""))
+        transport.deliver(reply(to: second, 200, "OK"))
+        _ = try await registration.value
+    }
+
     func testWrongPasswordFailsInsteadOfLooping() async throws {
         let (client, t, _, _) = makeClient()
         let state = Task { try await client.register(push: nil) }

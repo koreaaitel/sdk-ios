@@ -1,4 +1,4 @@
-# Voice Sample
+# Voice Sample · v0.1.1 Preview
 
 한 개의 070 회선을 받는 SwiftUI 예제입니다. 이 저장소 루트의 `KoreaAITelVoice` 패키지를 직접 사용합니다. Xcode 16 이상과 iOS 17 이상이 필요합니다.
 
@@ -22,7 +22,7 @@ open VoiceSample.xcodeproj
 
 1. [앱 서버 가이드](../../docs/integration.md)에 따라 사용자에게 허용된 번호와 앱의 APNs 발송 자격을 준비하세요. 계정 키와 APNs 서명 키는 서버에서만 관리합니다.
 2. [project.yml](project.yml)의 앱 번들 ID를 본인 소유의 번들 ID로 변경하고 XcodeGen을 다시 실행합니다. 앱 타깃의 서명 팀, Push Notifications, Background Modes의 Voice over IP와 Audio를 확인합니다. 예제의 APNs 환경은 개발용입니다. 발송 자격과 설치 환경이 실제 서명과 일치해야 합니다.
-3. [DeviceStore.swift](VoiceSample/DeviceStore.swift)의 `trustedWebSocketURL`의 기본값은 `wss://sip.claw-ops.com:5063`입니다. 앱 서버가 승인한 주소가 다를 때만 이 값을 변경하세요. 파일에 들어 있는 주소로 허용 대상을 자동 변경하지 마세요. 인증서 검증은 시스템 기본 설정을 사용합니다.
+3. [DeviceStore.swift](VoiceSample/DeviceStore.swift)는 가져오기와 저장값 복원 시 `wss://sip.koreaaitel.com:5063`만 허용합니다. 발급된 SIP 인증 영역은 `<account>.sip.koreaaitel.com` 형식이어야 하고, `sip.aor`는 `username@realm`과 일치해야 합니다. 발급 파일을 기준으로 허용 서버를 변경하지 마세요. 인증서 검증에는 시스템 기본 설정을 사용합니다.
 4. 앱에 표시되는 **설치 ID**를 인증된 앱 서버에 전달합니다. 해당 설치에 발급한 JSON 파일을 기기에서 가져오고 마이크 권한을 허용합니다. 파일에는 `number`, `sip`, `push`만 넣습니다.
 5. 등록 상태와 최근 기록을 확인합니다. `pushSupported`가 참일 때만 이 기기로 착신할 준비가 된 상태입니다. 번호가 보이거나 수신 화면이 표시되는 것만으로 실제 연결 여부를 판단하지 마세요.
 

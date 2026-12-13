@@ -139,13 +139,13 @@ let testCredential = VoiceCredential(
 )
 
 @MainActor
-func makeClient(t1: TimeInterval = 0.05) -> (VoiceClient, FakeTransport, FakeMediaEngine, RecordingDelegate) {
+func makeClient(t1: TimeInterval = 0.05, credential: VoiceCredential = testCredential) -> (VoiceClient, FakeTransport, FakeMediaEngine, RecordingDelegate) {
     let transport = FakeTransport()
     let media = FakeMediaEngine()
-    var cfg = UAConfig(credential: testCredential, instanceID: UUID(uuidString: "6F1E1F1C-1A2B-4C3D-8E9F-0A1B2C3D4E5F")!)
+    var cfg = UAConfig(credential: credential, instanceID: UUID(uuidString: "6F1E1F1C-1A2B-4C3D-8E9F-0A1B2C3D4E5F")!)
     cfg.t1 = t1
     cfg.t2 = t1 * 8
-    let client = VoiceClient(credential: testCredential, instanceID: cfg.instanceID, media: media, config: cfg) { _ in transport }
+    let client = VoiceClient(credential: credential, instanceID: cfg.instanceID, media: media, config: cfg) { _ in transport }
     let delegate = RecordingDelegate()
     client.delegate = delegate
     return (client, transport, media, delegate)

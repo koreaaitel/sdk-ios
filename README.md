@@ -1,6 +1,6 @@
 # KoreaAITelVoice for iOS
 
-**v0.1.0 Preview** · Swift 6 · iOS 15 이상 · MIT
+**v0.1.1 Preview** · Swift 6 · iOS 15 이상 · MIT
 
 한국AI통신 070 번호로 걸려 온 전화를 iPhone 앱에서 받는 Swift 패키지입니다. 앱은 PushKit과 CallKit을 연결하고, SDK는 SIP 등록과 WebRTC 음성을 처리합니다. 이 가이드에서 발급하는 기기 자격은 **착신 전용**입니다.
 
@@ -10,13 +10,13 @@
 
 ## 설치
 
-Xcode 16 이상에서 **File → Add Package Dependencies**를 열고 `https://github.com/koreaaitel/sdk-ios.git`를 입력합니다. 버전 **0.1.0**(태그 `v0.1.0`)을 선택하고 앱 타깃에 **KoreaAITelVoice**를 추가합니다.
+Xcode 16 이상에서 **File → Add Package Dependencies**를 열고 `https://github.com/koreaaitel/sdk-ios.git`를 입력합니다. 버전 **0.1.1**(태그 `v0.1.1`)을 선택하고 앱 타깃에 **KoreaAITelVoice**를 추가합니다.
 
 `Package.swift`를 쓰는 앱에서는 다음 의존성을 등록합니다.
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/koreaaitel/sdk-ios.git", exact: "0.1.0")
+    .package(url: "https://github.com/koreaaitel/sdk-ios.git", exact: "0.1.1")
 ]
 ```
 
@@ -58,10 +58,12 @@ func restoreClient(
     iceServers: [VoiceIceServer] = []
 ) throws -> (VoiceDeviceRegistration, VoiceClient) {
     let device = try JSONDecoder().decode(VoiceDeviceRegistration.self, from: data)
-    let client = VoiceClient(
-        credential: device.credential(iceServers: iceServers),
-        instanceID: installationID
-    )
+    let credential = device.credential(iceServers: iceServers)
+    let accountRealm = #"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.sip\.koreaaitel\.com\z"#
+    guard credential.webSocketURL.absoluteString == "wss://sip.koreaaitel.com:5063",
+          credential.realm.range(of: accountRealm, options: [.regularExpression, .caseInsensitive]) != nil
+    else { throw VoiceError.invalidState("Untrusted SIP endpoint") }
+    let client = VoiceClient(credential: credential, instanceID: installationID)
     client.delegate = delegate
     if let token = savedVoIPToken {
         client.setPushBinding(try device.pushBinding(voipToken: token))
@@ -80,7 +82,7 @@ func register(device: VoiceDeviceRegistration, client: VoiceClient, voipToken: D
 }
 ```
 
-앱에 인증된 서버가 발급한 응답만 전달하세요. WSS 주소는 서버에서 승인한 대상과 대조합니다. ICE 서버가 필요하면 앱 서버가 별도로 제공한 값을 사용합니다. 인증 정보와 토큰을 로그, 저장소, 이슈에 남기지 마세요.
+앱에 인증된 서버가 발급한 응답만 전달하세요. 공개 서버를 사용하는 경우 WSS 주소는 `wss://sip.koreaaitel.com:5063`, SIP 인증 영역은 `<account>.sip.koreaaitel.com`입니다. `sip.aor`는 발급된 `username@realm`과 일치해야 합니다. REGISTER와 Digest 인증에는 응답의 `sip.realm`을 그대로 사용합니다. WSS 호스트를 인증 영역으로 사용하거나 입력 파일을 근거로 신뢰 대상을 변경하지 마세요. ICE 서버가 필요하면 앱 서버가 별도로 제공한 값을 사용합니다. 인증 정보와 토큰을 로그, 저장소, 이슈에 남기지 마세요.
 
 PushKit 토큰이 갱신되거나 앱이 다시 활성화될 때 등록을 확인합니다. `pushSupported == true`일 때만 착신 가능으로 표시합니다. 이 설치 자격은 포그라운드에서도 푸시 바인딩이 필요합니다.
 

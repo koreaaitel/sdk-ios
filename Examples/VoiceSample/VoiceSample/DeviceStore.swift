@@ -4,8 +4,8 @@ import Security
 
 /// One installation per app sandbox. Reinstalling the app must not restore the previous user's line.
 enum DeviceStore {
-    // Keep this allowlist independent of imported data. Change it only for a server-approved endpoint.
-    static let trustedWebSocketURL = "wss://sip.claw-ops.com:5063"
+    // Never derive the trusted endpoint from the imported JSON or from the SIP realm.
+    static let trustedWebSocketURL = "wss://sip.koreaaitel.com:5063"
 
     enum Problem: Error { case storage, invalid }
     static let installationID: UUID = {
@@ -88,6 +88,11 @@ enum DeviceStore {
         guard device.number.range(of: #"^\+8270\d{8}$"#, options: .regularExpression) != nil,
               sipCredential.webSocketURL.absoluteString == endpoint
         else { throw Problem.invalid }
+        if endpoint == trustedWebSocketURL {
+            let accountRealm = #"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.sip\.koreaaitel\.com\z"#
+            guard sipCredential.realm.range(of: accountRealm, options: [.regularExpression, .caseInsensitive]) != nil
+            else { throw Problem.invalid }
+        }
         return device
     }
 }
