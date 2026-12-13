@@ -393,6 +393,7 @@ final class EarlyMediaApplier: @unchecked Sendable {
                 return  // 받기 전 소리를 못 열어도 통화는 계속 — 200 의 answer 로 연결된다.
             }
             // 소리 확인은 따로 돈다(settled 가 기다리지 않는다).
+            guard let call else { return }
             Task { await Self.watchAudio(session: session, call: call) }
         }
     }
