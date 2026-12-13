@@ -4,6 +4,14 @@ import XCTest
 @preconcurrency import WebRTC
 @testable import KoreaAITelVoice
 
+private func toneSamples(start: Int, count: Int, frequency: Double) -> [Int16] {
+    let radiansPerSample: Double = 2.0 * Double.pi * frequency / 48_000.0
+    return (start..<(start + count)).map { index -> Int16 in
+        let sample: Double = 9_000.0 * sin(radiansPerSample * Double(index))
+        return Int16(sample)
+    }
+}
+
 /// The only input is generated PCM. Both playout sinks are memory buffers, so the test never opens a microphone or speaker.
 final class ToneDevice: NSObject, RTCAudioDevice, @unchecked Sendable {
     let deviceInputSampleRate = 48_000.0
@@ -90,7 +98,7 @@ final class ToneDevice: NSObject, RTCAudioDevice, @unchecked Sendable {
                     output.append(contentsOf: pcm)
                 }
                 if recording {
-                    var pcm = (start..<(start + 480)).map { Int16(9_000 * sin(2 * .pi * frequency * Double($0) / 48_000)) }
+                    var pcm = toneSamples(start: start, count: 480, frequency: frequency)
                     flags = []
                     let result = pcm.withUnsafeMutableBytes { bytes in
                         var list = Self.buffer(bytes)
@@ -138,7 +146,7 @@ final class TwoWayToneTests: XCTestCase {
 
     func testDetectorRejectsLocalToneAndSilence() {
         let silence = [Int16](repeating: 0, count: 4_800)
-        let tone = (0..<4_800).map { Int16(9_000 * sin(2 * .pi * 440 * Double($0) / 48_000)) }
+        let tone = toneSamples(start: 0, count: 4_800, frequency: 440.0)
         XCTAssertEqual(detectedWindows(silence, peer: 880, local: 440), 0)
         XCTAssertEqual(detectedWindows(tone, peer: 880, local: 440), 0)
         XCTAssertEqual(detectedWindows(tone, peer: 440, local: 880), 1)
