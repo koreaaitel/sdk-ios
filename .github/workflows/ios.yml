@@ -28,7 +28,7 @@ jobs:
           echo "SIMULATOR=platform=iOS Simulator,id=$udid" >> "$GITHUB_ENV"
       - name: Test Swift package
         run: |
-          xcodebuild -scheme KoreaAITelVoice -destination "$SIMULATOR" \
+          xcodebuild -scheme KoreaAITelVoice-Package -destination "$SIMULATOR" \
             -parallel-testing-enabled NO test -only-testing:KoreaAITelVoiceTests
       - name: Build and test the sample
         working-directory: Examples/VoiceSample
