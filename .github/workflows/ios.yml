@@ -37,3 +37,12 @@ jobs:
           xcodegen generate
           xcodebuild -project VoiceSample.xcodeproj -scheme VoiceSample \
             -destination "$SIMULATOR" -parallel-testing-enabled NO test
+      - name: Test standalone Verify
+        working-directory: Verify
+        run: |
+          xcodebuild -scheme KoreaAITelVerify -destination "$SIMULATOR" -parallel-testing-enabled NO test
+      - name: Build Verify sample
+        working-directory: Examples/VerifySample
+        run: |
+          xcodegen generate
+          xcodebuild -project VerifySample.xcodeproj -scheme VerifySample -destination "$SIMULATOR" build

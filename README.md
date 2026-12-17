@@ -1,5 +1,7 @@
 # KoreaAITelVoice for iOS
 
+번호와 기기 등록은 [KoreaAITelVerify 개발 프리뷰](Verify/README.md)를 참고하세요. 이 기능은 출시 전입니다.
+
 **v0.1.1 Preview** · Swift 6 · iOS 15 이상 · MIT
 
 한국AI통신 070 번호로 걸려 온 전화를 iPhone 앱에서 받는 Swift 패키지입니다. 앱은 PushKit과 CallKit을 연결하고, SDK는 SIP 등록과 WebRTC 음성을 처리합니다. 이 가이드에서 발급하는 기기 자격은 **착신 전용**입니다.
