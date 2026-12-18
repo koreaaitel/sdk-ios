@@ -15,7 +15,8 @@ let package = Package(
         .target(name: "KoreaAITelVerify", path: "Verify/Sources/KoreaAITelVerify"),
         .target(
             name: "KoreaAITelVoice",
-            dependencies: [.product(name: "WebRTC", package: "WebRTC")]
+            dependencies: [.product(name: "WebRTC", package: "WebRTC")],
+            resources: [.copy("PrivacyInfo.xcprivacy")]
         ),
         .testTarget(
             name: "KoreaAITelVoiceTests",

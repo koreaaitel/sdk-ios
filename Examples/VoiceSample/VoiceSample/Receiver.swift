@@ -1,11 +1,10 @@
 import AVFAudio
-@preconcurrency import CallKit
 @preconcurrency import PushKit
 import SwiftUI
 import KoreaAITelVoice
 
 @MainActor
-final class Receiver: NSObject, ObservableObject, UIApplicationDelegate, VoiceClientDelegate {
+final class Receiver: NSObject, ObservableObject, UIApplicationDelegate {
     struct Event: Identifiable {
         let id = UUID()
         let title: String
@@ -30,11 +29,7 @@ final class Receiver: NSObject, ObservableObject, UIApplicationDelegate, VoiceCl
     private var device: VoiceDeviceRegistration?
     private var client: VoiceClient?
     private var registry: PKPushRegistry?
-    private var provider: CXProvider?
-    private let controller = CXCallController()
-    private var invite: CallInvite?
-    private var call: Call?
-    private var currentID: UUID? { call?.uuid ?? invite?.uuid }
+    private lazy var systemCalls = VoiceCallKit()
     private var refreshRequired = false
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
@@ -42,13 +37,17 @@ final class Receiver: NSObject, ObservableObject, UIApplicationDelegate, VoiceCl
         status = "모의 전화 준비 완료"
         log("네트워크 없이 시작")
         #else
-        let config = CXProviderConfiguration()
-        config.maximumCallsPerCallGroup = 1
-        config.maximumCallGroups = 1
-        config.includesCallsInRecents = false
-        config.supportedHandleTypes = [.generic]
-        provider = CXProvider(configuration: config)
-        provider?.setDelegate(self, queue: .main)
+        systemCalls.onEvent = { [weak self] in self?.log($0) }
+        systemCalls.onRegistration = { [weak self] in self?.registrationChanged($0) }
+        systemCalls.onPhaseChange = { [weak self] state in
+            guard let self else { return }
+            switch state {
+            case .idle: self.reset()
+            case .incoming: self.phase = .incoming
+            case .connecting: self.phase = .connecting
+            case .active: self.phase = .active
+            }
+        }
         // Set the PushKit delegate before reading protected data, even when the Keychain is locked.
         startPushKit()
         restore()
@@ -101,7 +100,7 @@ final class Receiver: NSObject, ObservableObject, UIApplicationDelegate, VoiceCl
         session = saved
         self.device = device
         self.client = client
-        client.delegate = self
+        systemCalls.attach(client)
         configured = true
         tokenAvailable = saved.voipToken != nil
         status = tokenAvailable ? "등록 확인 중" : "VoIP 토큰 대기 중"
@@ -177,7 +176,7 @@ final class Receiver: NSObject, ObservableObject, UIApplicationDelegate, VoiceCl
         registry = nil
         delivery = IncomingDelivery()
         let old = client
-        old?.delegate = nil
+        systemCalls.attach(nil)
         client = nil
         device = nil
         session = nil
@@ -190,8 +189,7 @@ final class Receiver: NSObject, ObservableObject, UIApplicationDelegate, VoiceCl
         log("기기에서 삭제 · 서버 철회 필요")
     }
 
-    func voiceClient(_ client: VoiceClient, registrationStateDidChange state: VoiceRegistrationState) {
-        guard self.client === client else { return }
+    private func registrationChanged(_ state: VoiceRegistrationState) {
         let previous = status
         supported = false
         switch state {
@@ -205,47 +203,7 @@ final class Receiver: NSObject, ObservableObject, UIApplicationDelegate, VoiceCl
         if status != previous { log(status) }
     }
 
-    func voiceClient(_ client: VoiceClient, didReceive invite: CallInvite) {
-        guard self.client === client, phase == .idle else {
-            Task { await invite.reject() }
-            return
-        }
-        log("SIP 초대 수신")
-        report(invite, completion: {})
-    }
-
-    func voiceClient(_ client: VoiceClient, inviteDidEnd invite: CallInvite, reason: VoiceCallEndReason) {
-        if self.client === client { finish(invite.uuid, reason: reason) }
-    }
-
-    func voiceClient(_ client: VoiceClient, callDidChange call: Call) {
-        guard self.client === client, currentID == call.uuid else { return }
-        switch call.state {
-        case .connected: phase = .active; log("통화 연결")
-        case .ended(let reason): finish(call.uuid, reason: reason)
-        default: break
-        }
-    }
-
-    private func finish(_ id: UUID, reason: VoiceCallEndReason) {
-        guard currentID == id else { return }
-        let ended: CXCallEndedReason
-        switch reason {
-        case .answeredElsewhere: ended = .answeredElsewhere; log("다른 기기에서 응답")
-        case .callerCancelled: ended = .remoteEnded; log("응답 전 종료")
-        case .expired: ended = .unanswered; log("응답 시간 만료")
-        case .remoteHangup: ended = .remoteEnded; log("상대방이 종료")
-        default: ended = .failed; log("연결 종료")
-        }
-        if !delivery.deferEndIfPending(id, reason: ended) {
-            provider?.reportCall(with: id, endedAt: Date(), reason: ended)
-        }
-        reset()
-    }
-
     private func reset() {
-        call = nil
-        invite = nil
         phase = .idle
         if refreshRequired { refresh() }
     }
@@ -256,7 +214,7 @@ final class Receiver: NSObject, ObservableObject, UIApplicationDelegate, VoiceCl
         log("모의 전화 수락")
         phase = .active
         #else
-        if let currentID { request(CXAnswerCallAction(call: currentID)) }
+        systemCalls.answer()
         #endif
     }
 
@@ -265,14 +223,8 @@ final class Receiver: NSObject, ObservableObject, UIApplicationDelegate, VoiceCl
         log(phase == .incoming ? "모의 전화 거절" : "모의 통화 종료")
         reset()
         #else
-        if let currentID { request(CXEndCallAction(call: currentID)) }
+        systemCalls.end()
         #endif
-    }
-
-    private func request(_ action: CXAction) {
-        controller.request(CXTransaction(action: action)) { error in
-            if error != nil { Task { @MainActor in self.log("시스템 통화 요청 실패") } }
-        }
     }
 
     #if targetEnvironment(simulator)
@@ -281,7 +233,7 @@ final class Receiver: NSObject, ObservableObject, UIApplicationDelegate, VoiceCl
     #endif
 }
 
-extension Receiver: @preconcurrency PKPushRegistryDelegate, @preconcurrency CXProviderDelegate {
+extension Receiver: @preconcurrency PKPushRegistryDelegate {
     func pushRegistry(_ registry: PKPushRegistry, didUpdate credentials: PKPushCredentials, for type: PKPushType) {
         guard self.registry === registry, type == .voIP else { return }
         delivery.didUpdateToken(credentials.token)
@@ -321,121 +273,8 @@ extension Receiver: @preconcurrency PKPushRegistryDelegate, @preconcurrency CXPr
         log("VoIP 푸시 수신")
         // If iOS unlocked the Keychain since launch, bind the cached token before the SDK starts REGISTER.
         if self.registry === registry, type == .voIP, session == nil { restore() }
-        let body = payload.dictionaryPayload
-        guard self.registry === registry, type == .voIP, tokenAvailable, phase == .idle,
-              let push = VoicePushPayload(body), push.line == device?.number, !push.isExpired,
-              let incoming = client?.handleIncomingPush(body) else {
-            report(nil, completion: completion)
-            return
-        }
-        report(incoming, completion: completion)
-    }
-
-    @MainActor private final class PushCompletion {
-        let finish: () -> Void
-        init(_ finish: @escaping () -> Void) { self.finish = finish }
-    }
-
-    private func report(_ incoming: CallInvite?, completion: @escaping () -> Void) {
-        guard let provider else { completion(); return }
-        let callback = PushCompletion(completion)
-        let id = incoming?.uuid ?? UUID()
-        delivery.beginReport(id)
-        if let incoming { invite = incoming; phase = .incoming }
-        let update = CXCallUpdate()
-        update.remoteHandle = CXHandle(type: .generic, value: "070 착신")
-        update.supportsHolding = false
-        update.supportsDTMF = false
-        update.supportsGrouping = false
-        update.supportsUngrouping = false
-        provider.reportNewIncomingCall(with: id, update: update) { error in
-            Task { @MainActor in
-                let delayedEnd = self.delivery.completeReport(id)
-                callback.finish()
-                if let delayedEnd {
-                    if error == nil { provider.reportCall(with: id, endedAt: nil, reason: delayedEnd) }
-                    return
-                }
-                guard let incoming else {
-                    if error == nil { provider.reportCall(with: id, endedAt: nil, reason: .unanswered) }
-                    self.log("유효하지 않은 착신 종료")
-                    return
-                }
-                guard self.currentID == id else {
-                    if error == nil { provider.reportCall(with: id, endedAt: nil, reason: .remoteEnded) }
-                    return
-                }
-                if error != nil {
-                    self.reset()
-                    self.log("시스템 수신 화면 표시 실패")
-                    await incoming.reject()
-                } else if incoming.isExpired {
-                    self.finish(id, reason: .expired)
-                    await incoming.reject()
-                } else { self.log("CallKit 수신 보고 완료") }
-            }
-        }
-    }
-
-    func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
-        guard let invite, invite.uuid == action.callUUID, phase == .incoming, !invite.isExpired,
-              AVAudioApplication.shared.recordPermission == .granted, let client else {
-            action.fail()
-            if let invite, invite.uuid == action.callUUID {
-                finish(invite.uuid, reason: .failed(.notRegistered))
-                Task { await invite.reject() }
-            }
-            return
-        }
-        phase = .connecting
-        log("수락 · 음성 연결 준비")
-        client.prepareAudioSession()
-        action.fulfill()
-        Task {
-            do {
-                let connected = try await invite.accept()
-                guard self.invite === invite else { await connected.hangup(); return }
-                call = connected
-                self.invite = nil
-            } catch {
-                finish(invite.uuid, reason: .failed(.notRegistered))
-                await invite.reject()
-            }
-        }
-    }
-
-    func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
-        guard currentID == action.callUUID else { action.fail(); return }
-        log(phase == .incoming ? "수신 거절" : "통화 종료")
-        endLocally()
-        action.fulfill()
-    }
-
-    func provider(_ provider: CXProvider, perform action: CXSetMutedCallAction) {
-        guard let call, call.uuid == action.callUUID else { action.fail(); return }
-        call.setMuted(action.isMuted)
-        action.fulfill()
-    }
-
-    func providerDidReset(_ provider: CXProvider) {
-        endLocally()
-        client?.audioSessionDidDeactivate()
-    }
-
-    private func endLocally() {
-        let pending = invite
-        let active = call
-        reset()
-        Task { await pending?.reject(); await active?.hangup() }
-    }
-
-    func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) {
-        client?.audioSessionDidActivate()
-        log("통화 오디오 활성화")
-    }
-
-    func provider(_ provider: CXProvider, didDeactivate audioSession: AVAudioSession) {
-        client?.audioSessionDidDeactivate()
-        log("통화 오디오 종료")
+        let eligible = self.registry === registry && type == .voIP && tokenAvailable
+        systemCalls.handleIncomingPush(eligible ? payload.dictionaryPayload : nil,
+                                       line: device?.number, completion: completion)
     }
 }

@@ -98,6 +98,11 @@ final class FakeMediaSession: VoiceMediaSession, @unchecked Sendable {
     /// pranswer·answer 를 건 순서.
     var sdpOrder: [String] = []
     func setRemoteProvisionalAnswer(_ sdp: String) async throws { provisional.append(sdp); sdpOrder.append("pr") }
+    var statsRequest: (@Sendable (@escaping @Sendable (VoiceAudioStats?) -> Void) -> Void)?
+    func requestAudioStats(_ completion: @escaping @Sendable (VoiceAudioStats?) -> Void) {
+        guard let statsRequest else { return completion(nil) }
+        statsRequest(completion)
+    }
     /// 받기 전 소리 패킷 흉내 — nil 이면 모름(SDP 만으로 소리 있음).
     var audioPackets: Int? = nil
     func receivedAudioPackets() async -> Int? { audioPackets }

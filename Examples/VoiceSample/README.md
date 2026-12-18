@@ -1,4 +1,4 @@
-# Voice Sample · v0.1.1 Preview
+# Voice Sample · v0.3.0 Preview
 
 한 개의 070 회선을 받는 SwiftUI 예제입니다. 이 저장소 루트의 `KoreaAITelVoice` 패키지를 직접 사용합니다. Xcode 16 이상과 iOS 17 이상이 필요합니다.
 
@@ -30,9 +30,9 @@ open VoiceSample.xcodeproj
 
 ## 처리 흐름
 
-- [Receiver.swift](VoiceSample/Receiver.swift)가 앱을 시작할 때 PushKit과 CallKit을 준비하고 Keychain에서 기기 자격을 복원합니다. 기기가 재시작된 뒤 첫 잠금 해제 전이라면 잠금 해제 시 다시 시도합니다.
-- [IncomingDelivery.swift](VoiceSample/IncomingDelivery.swift)가 토큰 교체와 무효화를 기록합니다. CallKit에 수신 보고를 하는 동안 취소되면 보고가 완료된 뒤 원래 사유로 종료합니다.
-- 앱은 푸시를 받으면 SDK에 전달하고 즉시 CallKit에 보고합니다. 사용자가 받기를 눌렀을 때만 `accept()`를 호출합니다. 연결 후에는 CallKit의 오디오 활성화와 해제 이벤트를 SDK로 넘깁니다.
+- [Receiver.swift](VoiceSample/Receiver.swift)가 앱을 시작할 때 PushKit과 SDK의 `VoiceCallKit`을 준비하고 Keychain에서 기기 자격을 복원합니다. 기기가 재시작된 뒤 첫 잠금 해제 전이라면 잠금 해제 시 다시 시도합니다.
+- [IncomingDelivery.swift](VoiceSample/IncomingDelivery.swift)가 토큰 교체와 무효화를 기록합니다. SDK는 CallKit 수신 보고 도중 취소되면 보고 완료 후 원래 사유로 종료합니다.
+- 앱은 푸시를 `VoiceCallKit.handleIncomingPush`에 전달합니다. SDK가 시스템에 즉시 보고하고, 사용자 수락과 오디오 활성화·해제, 통화 종료를 처리합니다.
 - `.callerCancelled`는 응답 대기 시간이 만료됐을 때도 전달될 수 있어 **응답 전 종료**로 표시합니다. 정확한 원인은 서버의 통화 기록에서 확인합니다.
 - **기기 자격 삭제**는 로컬 정보를 지우고 등록 해제를 시도합니다. 로그아웃하거나 설치를 해제할 때는 앱 서버에서도 해당 자격을 철회하세요.
 

@@ -25,9 +25,7 @@ public final class WebRTCMediaEngine: VoiceMediaEngine, @unchecked Sendable {
     public init(gatheringTimeout: TimeInterval = 2.5) {
         self.gatheringTimeout = gatheringTimeout
         #if os(iOS)
-        let s = RTCAudioSession.sharedInstance()
-        s.useManualAudio = true
-        s.isAudioEnabled = false
+        _ = Self.configureManualAudio
         #endif
     }
 
@@ -38,6 +36,14 @@ public final class WebRTCMediaEngine: VoiceMediaEngine, @unchecked Sendable {
     }
 
     #if os(iOS)
+    // RTCAudioSession은 모든 회선과 엔진이 공유한다. M156의 초기 enabled는 false다.
+    // 이미 통화 중인 엔진을 새 클라이언트의 생성자가 끄지 않도록 한 번만 설정한다.
+    private static let configureManualAudio: Void = {
+        let session = RTCAudioSession.sharedInstance()
+        guard !session.useManualAudio, !session.isActive else { return }
+        session.useManualAudio = true
+    }()
+
     private static var audioOptions: AVAudioSession.CategoryOptions {
         #if compiler(>=6.2)
         [.allowBluetoothHFP, .allowBluetoothA2DP]
@@ -48,19 +54,24 @@ public final class WebRTCMediaEngine: VoiceMediaEngine, @unchecked Sendable {
 
     /// CallKit 받기·걸기 액션에서 부른다. 오디오 세션을 통화용(playAndRecord · voiceChat)으로 맞춘다. 켜는 것은 CallKit 이 한다.
     public func prepareAudioSession() {
+        VoiceAudioLifecycle.shared.prepare()
         let s = RTCAudioSession.sharedInstance()
         s.lockForConfiguration()
         defer { s.unlockForConfiguration() }
+        // A different WebRTC owner may have been active during the first initialization.
+        if !s.useManualAudio && !s.isActive { s.useManualAudio = true }
         try? s.setCategory(.playAndRecord, mode: .voiceChat, options: Self.audioOptions)
     }
 
     public func audioSessionDidActivate() {
+        VoiceAudioLifecycle.shared.activate()
         let s = RTCAudioSession.sharedInstance()
         s.audioSessionDidActivate(AVAudioSession.sharedInstance())
         s.isAudioEnabled = true
     }
 
     public func audioSessionDidDeactivate() {
+        VoiceAudioLifecycle.shared.deactivate()
         let s = RTCAudioSession.sharedInstance()
         s.audioSessionDidDeactivate(AVAudioSession.sharedInstance())
         s.isAudioEnabled = false
@@ -68,18 +79,20 @@ public final class WebRTCMediaEngine: VoiceMediaEngine, @unchecked Sendable {
 
     public var isAudioEnabled: Bool { RTCAudioSession.sharedInstance().isAudioEnabled }
 
-    /// 세션을 통화용으로 다시 켜고 WebRTC 오디오를 연다. 통화가 진행 중일 때만 부른다(CallKit 통화가 세션을 쥐고 있다).
+    /// CallKit 활성화 통지와 setActive를 인위적으로 누적하지 않는다.
+    /// 수동 오디오를 껐다 켜면 M156이 장치를 종료·재초기화하고 활성화 요청을 직접 관리한다.
+    /// 반환값은 요청 여부만 나타낸다. 이후 실제 RTP와 입출력 카운터를 검증해야 한다.
     public func recoverAudioSession() -> Bool {
         let s = RTCAudioSession.sharedInstance()
+        guard s.useManualAudio, VoiceAudioLifecycle.shared.permitsRestart else { return false }
         s.lockForConfiguration()
         defer { s.unlockForConfiguration() }
         do {
             try s.setCategory(.playAndRecord, mode: .voiceChat, options: Self.audioOptions)
-            try s.setActive(true)
         } catch {
             return false
         }
-        s.audioSessionDidActivate(AVAudioSession.sharedInstance())
+        s.isAudioEnabled = false
         s.isAudioEnabled = true
         return true
     }
@@ -194,15 +207,19 @@ final class WebRTCMediaSession: NSObject, VoiceMediaSession, RTCPeerConnectionDe
 
     func close() { pc.close() }
 
+    func requestAudioStats(_ completion: @escaping @Sendable (VoiceAudioStats?) -> Void) {
+        pc.statistics { [weak self] report in
+            guard let self else { completion(nil); return }
+            completion(VoiceAudioStats(report: report, connected: self.pc.connectionState == .connected))
+        }
+    }
+
     /// 시험·진단용: 지금 연결 상태와 RTP 패킷 수.
     func mediaStats() async -> (connection: RTCPeerConnectionState, packetsReceived: Int, packetsSent: Int) {
         let report: RTCStatisticsReport = await withCheckedContinuation { c in pc.statistics { c.resume(returning: $0) } }
-        var rx = 0, tx = 0
-        for (_, s) in report.statistics {
-            if s.type == "inbound-rtp", let n = s.values["packetsReceived"] as? NSNumber { rx += n.intValue }
-            if s.type == "outbound-rtp", let n = s.values["packetsSent"] as? NSNumber { tx += n.intValue }
-        }
-        return (pc.connectionState, rx, tx)
+        let state = pc.connectionState
+        let stats = VoiceAudioStats(report: report, connected: state == .connected)
+        return (state, stats.received ?? 0, stats.sent ?? 0)
     }
 
     // MARK: 도우미
@@ -275,4 +292,25 @@ final class WebRTCMediaSession: NSObject, VoiceMediaSession, RTCPeerConnectionDe
     func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {}
     func peerConnection(_ peerConnection: RTCPeerConnection, didRemove candidates: [RTCIceCandidate]) {}
     func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {}
+}
+
+extension VoiceAudioStats {
+    init(report: RTCStatisticsReport, connected: Bool) {
+        func total(_ type: String, _ key: String, scale: Double = 1) -> Int? {
+            let numbers = report.statistics.values.compactMap { stat -> Double? in
+                guard stat.type == type, let value = stat.values[key] as? NSNumber else { return nil }
+                return value.doubleValue
+            }
+            guard !numbers.isEmpty else { return nil }
+            return Int(exactly: (numbers.reduce(0, +) * scale).rounded())
+        }
+        self.init(
+            connected: connected,
+            sent: total("outbound-rtp", "packetsSent"),
+            received: total("inbound-rtp", "packetsReceived"),
+            captureMs: total("media-source", "totalSamplesDuration", scale: 1000),
+            receivedSamples: total("inbound-rtp", "totalSamplesReceived"),
+            playoutSamples: total("media-playout", "totalSamplesCount")
+        )
+    }
 }
