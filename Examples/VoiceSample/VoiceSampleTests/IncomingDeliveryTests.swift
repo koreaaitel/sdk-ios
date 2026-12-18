@@ -1,4 +1,4 @@
-import CallKit
+import Foundation
 import XCTest
 
 final class IncomingDeliveryTests: XCTestCase {
@@ -16,26 +16,5 @@ final class IncomingDeliveryTests: XCTestCase {
         var delivery = IncomingDelivery()
         delivery.didUpdateToken(nil)
         XCTAssertNil(delivery.effectiveToken(saved: Data(repeating: 1, count: 32)))
-    }
-
-    func testCancelBeforeReportCompletionPreservesOriginalReasonOnce() {
-        let id = UUID()
-        var delivery = IncomingDelivery()
-        delivery.beginReport(id)
-        XCTAssertTrue(delivery.deferEndIfPending(id, reason: .answeredElsewhere))
-        XCTAssertTrue(delivery.deferEndIfPending(id, reason: .remoteEnded))
-        XCTAssertEqual(delivery.completeReport(id), .answeredElsewhere)
-        XCTAssertNil(delivery.completeReport(id))
-    }
-
-    func testPendingReportDoesNotSwallowEndForAnotherCall() {
-        let a = UUID(), b = UUID()
-        var delivery = IncomingDelivery()
-        delivery.beginReport(a)
-        delivery.beginReport(b)
-        XCTAssertTrue(delivery.deferEndIfPending(a, reason: .remoteEnded))
-        XCTAssertNil(delivery.completeReport(b))
-        XCTAssertFalse(delivery.deferEndIfPending(b, reason: .unanswered))
-        XCTAssertEqual(delivery.completeReport(a), .remoteEnded)
     }
 }

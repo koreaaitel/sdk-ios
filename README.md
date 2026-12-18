@@ -4,7 +4,7 @@
 
 **v0.2.0 Preview** · Swift 6 · iOS 15 이상 · MIT
 
-한국AI통신 070 번호로 걸려 온 전화를 iPhone 앱에서 받는 Swift 패키지입니다. 앱은 PushKit과 CallKit을 연결하고, SDK는 SIP 등록과 WebRTC 음성을 처리합니다. 이 가이드에서 발급하는 기기 자격은 **착신 전용**입니다.
+한국AI통신 070 번호로 걸려 온 전화를 iPhone 앱에서 받는 Swift 패키지입니다. 앱이 PushKit으로 받은 푸시를 전달하면 SDK가 CallKit, SIP 등록과 WebRTC 음성을 처리합니다. 이 가이드에서 발급하는 기기 자격은 **착신 전용**입니다.
 
 [시뮬레이터 예제](Examples/VoiceSample/README.md) · [앱 서버 연동](docs/integration.md) · [공개 API 소스](Sources/KoreaAITelVoice/Public)
 
@@ -45,7 +45,7 @@ Swift Package Manager가 WebRTC 156.0.0을 함께 가져옵니다. 앱에 다른
 
 ### 2. 설치 자격을 복원하고 등록하기
 
-앱이 시작할 때 `CXProvider`와 `PKPushRegistry(queue: .main)`를 준비합니다. PushKit 델리게이트를 설정한 뒤 `desiredPushTypes = [.voIP]`로 지정합니다. 아래 코드는 앱 서버에서 받은 응답을 복원하고 PushKit 토큰을 등록하는 최소 예제입니다. 반환한 클라이언트와 델리게이트, 시스템 객체를 앱에서 계속 보관하세요.
+앱이 시작할 때 메인 액터에서 `let calls = VoiceCallKit()`과 `PKPushRegistry(queue: .main)`를 준비합니다. PushKit 델리게이트를 설정한 뒤 `desiredPushTypes = [.voIP]`로 지정합니다. 아래 코드는 앱 서버에서 받은 응답을 복원하고 PushKit 토큰을 등록하는 최소 예제입니다. 반환한 클라이언트와 VoiceCallKit, PushKit 객체를 앱에서 계속 보관하세요.
 
 ```swift
 import Foundation
@@ -56,7 +56,7 @@ func restoreClient(
     data: Data,
     installationID: UUID,
     savedVoIPToken: Data?,
-    delegate: VoiceClientDelegate,
+    calls: VoiceCallKit,
     iceServers: [VoiceIceServer] = []
 ) throws -> (VoiceDeviceRegistration, VoiceClient) {
     let device = try JSONDecoder().decode(VoiceDeviceRegistration.self, from: data)
@@ -66,10 +66,10 @@ func restoreClient(
           credential.realm.range(of: accountRealm, options: [.regularExpression, .caseInsensitive]) != nil
     else { throw VoiceError.invalidState("Untrusted SIP endpoint") }
     let client = VoiceClient(credential: credential, instanceID: installationID)
-    client.delegate = delegate
     if let token = savedVoIPToken {
         client.setPushBinding(try device.pushBinding(voipToken: token))
     }
+    guard calls.attach(client) else { throw VoiceError.invalidState("Call in progress") }
     return (device, client)
 }
 
@@ -90,17 +90,22 @@ PushKit 토큰이 갱신되거나 앱이 다시 활성화될 때 등록을 확�
 
 ### 3. 사용자가 받을 때 연결하기
 
-[Receiver.swift](Examples/VoiceSample/VoiceSample/Receiver.swift)에 PushKit·CallKit 처리 전체가 있습니다.
+[Receiver.swift](Examples/VoiceSample/VoiceSample/Receiver.swift)처럼 앱 시작 시 생성한 `VoiceCallKit` 하나를 유지합니다. PushKit의 VoIP 수신 콜백에서 네트워크 응답을 기다리지 않고 바로 전달합니다. 복원 전이거나 토큰이 무효이면 payload에 nil을 전달합니다.
+
+```swift
+calls.handleIncomingPush(payload.dictionaryPayload, line: device?.number, completion: completion)
+```
+
+SDK가 CallKit에 보고하고 완료 콜백을 호출합니다. 유효하지 않은 푸시도 보고 후 종료합니다. 한 번에 통화 한 건만 처리하고 최근 통화 목록에 추가하지 않습니다.
 
 | 시점 | 앱에서 할 일 |
 | --- | --- |
-| VoIP 푸시가 도착했을 때 | 회선과 유효 시간을 확인하고 `client.handleIncomingPush(_:)`에 전달합니다. 서버 응답을 기다리지 않고 즉시 CallKit에 보고합니다. 유효하지 않은 착신도 보고 후 종료합니다. |
-| 사용자가 받기를 눌렀을 때 | `CXAnswerCallAction`에서 오디오 세션을 준비하고 `try await invite.accept()`를 호출합니다. SIP 초대가 아직 도착하지 않았다면 SDK가 기다립니다. |
-| 시스템이 오디오를 활성화하거나 해제할 때 | `audioSessionDidActivate()` 또는 `audioSessionDidDeactivate()`를 호출합니다. |
-| 사용자가 거절하거나 통화를 종료할 때 | 응답 전에는 `await invite.reject()`, 연결 후에는 `await call.hangup()`을 호출합니다. |
-| 상대방이 끊거나 다른 기기가 받았을 때 | `VoiceClientDelegate`에서 종료 이벤트를 받아 시스템 수신 화면과 앱 상태를 정리합니다. |
-| 백그라운드로 들어갈 때 | `await client.disconnectIfIdle()`로 사용하지 않는 연결을 닫습니다. 푸시 바인딩은 유지합니다. |
-| 로그아웃·연결 해제 시 | `await client.unregister()`를 호출하고 앱 서버에서 설치 자격을 철회한 뒤 저장된 자격과 토큰을 삭제합니다. |
+| 앱 화면 갱신 | `calls.onPhaseChange`에서 idle, incoming, connecting, active를 처리합니다. 등록 상태는 `calls.onRegistration`으로 받습니다. |
+| 앱 내 통화 버튼 | `calls.answer()`, `calls.setMuted(true)`, `calls.end()`를 호출합니다. 잠금 화면의 시스템 동작은 SDK가 처리합니다. |
+| 백그라운드 진입 | 대기 중이면 `await client.disconnectIfIdle()`로 연결을 닫습니다. 푸시 바인딩은 유지합니다. |
+| 로그아웃 | 통화 종료 후 `calls.attach(nil)`이 성공하면 `await client.unregister()`를 호출하고 서버에서 설치 자격을 철회한 뒤 저장된 자격과 토큰을 삭제합니다. |
+
+`attach`는 통화 중에는 false를 반환합니다. 연결하면 SDK가 `client.delegate`를 담당하므로 앱에서 덮어쓰지 마세요. 이미 자체 CallKit을 쓰는 앱은 기존 `VoiceClientDelegate`와 직접 보고 방식을 유지할 수 있습니다. 같은 푸시를 두 방식으로 중복 보고하지 마세요. 이 통합으로 발신 자격이 추가되지는 않습니다.
 
 `.callerCancelled`는 발신자가 먼저 끊었거나 서버의 응답 대기 시간이 만료된 경우에 모두 전달될 수 있습니다. 정확한 원인은 서버의 통화 기록에서 확인합니다.
 
