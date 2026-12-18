@@ -2,7 +2,7 @@
 
 번호와 기기 등록은 [KoreaAITelVerify](Verify/README.md)를 참고하세요. 실제 인증은 승인된 시험 계정과 앱으로 제한됩니다.
 
-**v0.2.0 Preview** · Swift 6 · iOS 15 이상 · MIT
+**v0.3.0 Preview** · Swift 6 · iOS 15 이상 · MIT
 
 한국AI통신 070 번호로 걸려 온 전화를 iPhone 앱에서 받는 Swift 패키지입니다. 앱이 PushKit으로 받은 푸시를 전달하면 SDK가 CallKit, SIP 등록과 WebRTC 음성을 처리합니다. 이 가이드에서 발급하는 기기 자격은 **착신 전용**입니다.
 
@@ -12,13 +12,13 @@
 
 ## 설치
 
-Xcode 16 이상에서 **File → Add Package Dependencies**를 열고 `https://github.com/koreaaitel/sdk-ios.git`를 입력합니다. 버전 **0.2.0**(태그 `v0.2.0`)을 선택하고 앱 타깃에 **KoreaAITelVoice**를 추가합니다.
+Xcode 16 이상에서 **File → Add Package Dependencies**를 열고 `https://github.com/koreaaitel/sdk-ios.git`를 입력합니다. 버전 **0.3.0**(태그 `v0.3.0`)을 선택하고 앱 타깃에 **KoreaAITelVoice**를 추가합니다.
 
 `Package.swift`를 쓰는 앱에서는 다음 의존성을 등록합니다.
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/koreaaitel/sdk-ios.git", exact: "0.2.0")
+    .package(url: "https://github.com/koreaaitel/sdk-ios.git", exact: "0.3.0")
 ]
 ```
 
@@ -108,6 +108,23 @@ SDK가 CallKit에 보고하고 완료 콜백을 호출합니다. 유효하지 �
 `attach`는 통화 중에는 false를 반환합니다. 연결하면 SDK가 `client.delegate`를 담당하므로 앱에서 덮어쓰지 마세요. 이미 자체 CallKit을 쓰는 앱은 기존 `VoiceClientDelegate`와 직접 보고 방식을 유지할 수 있습니다. 같은 푸시를 두 방식으로 중복 보고하지 마세요. 이 통합으로 발신 자격이 추가되지는 않습니다.
 
 `.callerCancelled`는 발신자가 먼저 끊었거나 서버의 응답 대기 시간이 만료된 경우에 모두 전달될 수 있습니다. 정확한 원인은 서버의 통화 기록에서 확인합니다.
+
+### 4. 통화 음성 확인하기
+
+기본 iOS WebRTC 엔진은 연결된 통화의 송수신 패킷과 오디오 입출력 진행 상태를 기기에서 확인합니다. 앱이 직접 오디오 복구를 관리한다면 연결 전 `client.automaticAudioRecoveryEnabled = false`로 중복 실행을 피하세요. 시스템이 오디오를 비활성화하거나 사용자 음소거, 인터럽트, 다른 SDK 통화가 진행 중인 경우 자동 재시작을 보류합니다.
+
+```swift
+calls.onAudioEvent = { event in
+    switch event.kind {
+    case .attempt: print("통화 오디오 복구 시도")
+    case .verified: print("미디어 통계에서 진행 확인")
+    case .exhausted: print("통화 음성 확인 필요")
+    default: break
+    }
+}
+```
+
+이 이벤트는 로컬에서만 처리합니다. 복구 요청과 실제 미디어 재개를 구분하세요. 입출력 통계가 증가해도 상대가 목소리를 들었는지는 실통화로 확인해야 합니다.
 
 ## 테스트
 

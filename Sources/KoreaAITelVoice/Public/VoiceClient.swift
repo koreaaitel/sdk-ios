@@ -8,6 +8,8 @@ public protocol VoiceClientDelegate: AnyObject {
     /// 받기 전에 끝난 착신. CallKit 에 `reportCall(with:endedAt:reason:)` 로 알린다.
     func voiceClient(_ client: VoiceClient, inviteDidEnd invite: CallInvite, reason: VoiceCallEndReason)
     func voiceClient(_ client: VoiceClient, callDidChange call: Call)
+    /// Local observation only. A restart request is distinct from verified media progress.
+    func voiceClient(_ client: VoiceClient, call: Call, audioEvent event: VoiceAudioEvent)
 }
 
 public extension VoiceClientDelegate {
@@ -15,6 +17,7 @@ public extension VoiceClientDelegate {
     func voiceClient(_ client: VoiceClient, didReceive invite: CallInvite) {}
     func voiceClient(_ client: VoiceClient, inviteDidEnd invite: CallInvite, reason: VoiceCallEndReason) {}
     func voiceClient(_ client: VoiceClient, callDidChange call: Call) {}
+    func voiceClient(_ client: VoiceClient, call: Call, audioEvent event: VoiceAudioEvent) {}
 }
 
 /// 한국AI통신 음성 SDK 의 시작점. 설치 하나에 하나를 둔다.
@@ -30,6 +33,24 @@ public final class VoiceClient {
     public let credential: VoiceCredential
     public let instanceID: UUID
     public private(set) var registrationState: VoiceRegistrationState = .unregistered
+
+    /// Enabled by default for the built-in iOS engine. Set to false before
+    /// connecting if the host already manages its own recovery.
+    public var automaticAudioRecoveryEnabled: Bool {
+        didSet {
+            guard oldValue != automaticAudioRecoveryEnabled else { return }
+            for call in calls.values {
+                if automaticAudioRecoveryEnabled { startAudioRecovery(call) }
+                else { call.stopAudioRecovery() }
+            }
+        }
+    }
+
+    func startAudioRecovery(_ call: Call) {
+        guard call.state == .connected else { return }
+        if media is WebRTCMediaEngine { VoiceAudioWatch.connected(call) }
+        if automaticAudioRecoveryEnabled { call.monitorAudio(client: self, engine: media) }
+    }
 
     private let media: VoiceMediaEngine
     private let makeTransport: @Sendable (URL) -> SIPTransport
@@ -57,6 +78,11 @@ public final class VoiceClient {
         self.credential = credential
         self.instanceID = instanceID
         self.media = media
+        #if os(iOS)
+        self.automaticAudioRecoveryEnabled = media is WebRTCMediaEngine
+        #else
+        self.automaticAudioRecoveryEnabled = false
+        #endif
         self.uaConfig = config
         self.makeTransport = makeTransport
     }
@@ -126,6 +152,7 @@ public final class VoiceClient {
 
     /// 등록 해제(해제 REGISTER 에는 pn-prid 를 싣지 않는다) 후 연결을 닫는다.
     public func unregister() async {
+        for call in calls.values { call.stopAudioRecovery() }
         guard let ua else { return }
         await ua.unregister()
         await ua.stop()
@@ -364,7 +391,7 @@ public final class VoiceClient {
     public func audioSessionDidDeactivate() { media.audioSessionDidDeactivate() }
     /// 통화 오디오가 켜져 있는가.
     public var isAudioEnabled: Bool { media.isAudioEnabled }
-    /// 통화 중 오디오가 꺼져 있거나 내 음성이 나가지 않을 때 다시 켠다(`AudioStallDetector` 로 판정). 켰으면 true.
+    /// 통화 중 장치 재시작 요청을 했으면 true. 실제 회복은 이후 미디어 통계로 확인한다.
     public func recoverAudioSession() -> Bool { media.recoverAudioSession() }
 }
 

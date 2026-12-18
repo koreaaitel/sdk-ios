@@ -116,11 +116,35 @@ public final class Call {
         media.sendDigits(digits)
     }
 
-    /// 지금까지 보낸 음성 패킷 수(모르면 nil). 통화 중 이 값이 늘지 않으면 오디오 장치가 돌지 않는 것이다 — `AudioStallDetector` 로 판정한다.
+    private var audioWatch: VoiceAudioWatch?
+
+    func monitorAudio(client: VoiceClient, engine: VoiceMediaEngine) {
+        guard state == .connected, audioWatch == nil else { return }
+        let watch = VoiceAudioWatch(call: self, client: client, engine: engine)
+        audioWatch = watch
+        watch.start()
+    }
+
+    /// Suspend the automatic monitor immediately, even if SIP hangup is still pending.
+    public func stopAudioRecovery() {
+        audioWatch?.stop()
+        audioWatch = nil
+    }
+
+    private let sampler = VoiceAudioSampler()
+
+    /// 연결된 통화의 통계. 800ms 안에 응답이 없거나 수집할 수 없으면 nil.
+    public func audioStats() async -> VoiceAudioStats? {
+        guard state == .connected else { return nil }
+        return await sampler.read(media)
+    }
+
+    /// 지금까지 보낸 음성 패킷 수(모르면 nil). 입출력과 함께 보려면 `audioStats()`를 쓴다.
     public func sentAudioPackets() async -> Int? { await media.sentAudioPackets() }
 
     public func hangup() async {
         if case .ended = state { return }
+        stopAudioRecovery()
         await client?.hangup(self)
     }
 
@@ -133,13 +157,18 @@ public final class Call {
     func update(_ s: State) {
         if case .ended = state { return }
         state = s
-        if s == .connected, connectedAt == nil { connectedAt = Date() }
+        if s == .connected, connectedAt == nil {
+            connectedAt = Date()
+            client?.startAudioRecovery(self)
+        }
         client?.notify(self)
     }
 
     func ended(_ reason: VoiceCallEndReason) {
         if case .ended = state { return }
         state = .ended(reason)
+        VoiceAudioWatch.disconnected(self)
+        stopAudioRecovery()
         media.close()
         client?.notify(self)
     }

@@ -108,12 +108,21 @@ final class VoiceCallKitTests: XCTestCase {
         })
         kit.performStart(pending, microphone: true)
         let call = try XCTUnwrap(active)
+        var samples = 0
+        kit.onAudioEvent = { _ in samples += 1 }
+        let event = VoiceAudioEvent(kind: .sample, stats: nil, enabled: true, attempt: 0, reason: nil)
+        kit.voiceClient(client, call: call, audioEvent: event)
+        XCTAssertEqual(samples, 0)
         call.update(.connected)
+        kit.voiceClient(client, call: call, audioEvent: event)
+        XCTAssertEqual(samples, 1)
         kit.provider(provider, perform: CXSetMutedCallAction(call: UUID(), muted: true))
         XCTAssertFalse(session.muted)
         kit.provider(provider, perform: CXSetMutedCallAction(call: call.uuid, muted: true))
         XCTAssertTrue(session.muted)
         kit.provider(provider, perform: CXEndCallAction(call: call.uuid))
+        kit.voiceClient(client, call: call, audioEvent: event)
+        XCTAssertEqual(samples, 1)
         XCTAssertEqual(phases, [.connecting, .active, .idle])
         let next = try XCTUnwrap(kit.prepareStart(to: "000", deadline: until) { _ in
             XCTFail("late action"); return nil

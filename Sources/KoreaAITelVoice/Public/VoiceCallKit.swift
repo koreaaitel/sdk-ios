@@ -62,6 +62,8 @@ public final class VoiceCallKit: NSObject, VoiceClientDelegate, @preconcurrency 
     }
     public var onPhaseChange: ((Phase) -> Void)?
     public var onRegistration: ((VoiceRegistrationState) -> Void)?
+    /// 연결된 통화의 로컬 오디오 상태. 녹음이나 원시 음성 데이터는 포함하지 않는다.
+    public var onAudioEvent: ((VoiceAudioEvent) -> Void)?
     public var onEvent: ((String) -> Void)?
     private func log(_ message: String) { onEvent?(message) }
 
@@ -121,6 +123,11 @@ public final class VoiceCallKit: NSObject, VoiceClientDelegate, @preconcurrency 
 
     public func voiceClient(_ client: VoiceClient, inviteDidEnd invite: CallInvite, reason: VoiceCallEndReason) {
         if self.client === client { finish(invite.uuid, reason: reason) }
+    }
+
+    public func voiceClient(_ client: VoiceClient, call: Call, audioEvent event: VoiceAudioEvent) {
+        guard self.client === client, phase == .active, self.call === call else { return }
+        onAudioEvent?(event)
     }
 
     public func voiceClient(_ client: VoiceClient, callDidChange call: Call) {
@@ -351,6 +358,7 @@ public final class VoiceCallKit: NSObject, VoiceClientDelegate, @preconcurrency 
     private func endLocally() {
         let pending = invite
         let active = call
+        active?.stopAudioRecovery()
         reset()
         Task { await pending?.reject(); await active?.hangup() }
     }
