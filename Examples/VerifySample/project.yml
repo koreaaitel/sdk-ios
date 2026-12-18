@@ -1,0 +1,38 @@
+name: VerifySample
+packages:
+  KoreaAITelVerify:
+    path: ../../Verify
+targets:
+  VerifySample:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources: [App]
+    dependencies:
+      - package: KoreaAITelVerify
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.koreaaitel.verifysample
+      GENERATE_INFOPLIST_FILE: YES
+      TARGETED_DEVICE_FAMILY: "1"
+      INFOPLIST_KEY_UILaunchScreen_Generation: YES
+      SWIFT_VERSION: "6.0"
+  VerifySampleTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources: [../../Verify/Tests/KoreaAITelVerifyTests]
+    dependencies:
+      - target: VerifySample
+      - package: KoreaAITelVerify
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.koreaaitel.verifysample.tests
+      GENERATE_INFOPLIST_FILE: YES
+      SWIFT_VERSION: "6.0"
+schemes:
+  VerifySample:
+    build:
+      targets:
+        VerifySample: all
+    test:
+      targets:
+        - VerifySampleTests

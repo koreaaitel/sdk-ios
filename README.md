@@ -1,6 +1,8 @@
 # KoreaAITelVoice for iOS
 
-**v0.1.1 Preview** · Swift 6 · iOS 15 이상 · MIT
+번호와 기기 등록은 [KoreaAITelVerify](Verify/README.md)를 참고하세요. 실제 인증은 승인된 시험 계정과 앱으로 제한됩니다.
+
+**v0.2.0 Preview** · Swift 6 · iOS 15 이상 · MIT
 
 한국AI통신 070 번호로 걸려 온 전화를 iPhone 앱에서 받는 Swift 패키지입니다. 앱은 PushKit과 CallKit을 연결하고, SDK는 SIP 등록과 WebRTC 음성을 처리합니다. 이 가이드에서 발급하는 기기 자격은 **착신 전용**입니다.
 
@@ -10,13 +12,13 @@
 
 ## 설치
 
-Xcode 16 이상에서 **File → Add Package Dependencies**를 열고 `https://github.com/koreaaitel/sdk-ios.git`를 입력합니다. 버전 **0.1.1**(태그 `v0.1.1`)을 선택하고 앱 타깃에 **KoreaAITelVoice**를 추가합니다.
+Xcode 16 이상에서 **File → Add Package Dependencies**를 열고 `https://github.com/koreaaitel/sdk-ios.git`를 입력합니다. 버전 **0.2.0**(태그 `v0.2.0`)을 선택하고 앱 타깃에 **KoreaAITelVoice**를 추가합니다.
 
 `Package.swift`를 쓰는 앱에서는 다음 의존성을 등록합니다.
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/koreaaitel/sdk-ios.git", exact: "0.1.1")
+    .package(url: "https://github.com/koreaaitel/sdk-ios.git", exact: "0.2.0")
 ]
 ```
 
