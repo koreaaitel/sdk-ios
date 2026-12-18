@@ -1,12 +1,12 @@
-# KoreaAITelVerify for iOS · 개발 프리뷰
+# KoreaAITelVerify for iOS · 0.2.0
 
-Swift 6 · iOS 16 이상. 서버 활성화가 필요한 개발 버전입니다. 기존 Voice 릴리스에 포함되어 있지 않습니다.
+Swift 6 · iOS 16 이상. 실제 인증은 승인된 시험 계정과 앱으로 제한됩니다.
 
 사용자가 직접 보낸 인증 문자의 발신번호와 앱 설치 키의 서명을 서버에서 확인합니다. 번호 명의자 확인(CI), 동일 SIM 또는 동일 단말에서의 문자 발송을 보장하지 않습니다. 전화 발신이나 발신번호 표시 권한을 부여하지 않습니다.
 
 ## 설치
 
-이 브랜치의 저장소 루트를 Xcode 패키지로 추가하고 앱 타깃에서 `KoreaAITelVerify` 제품을 선택합니다. WebRTC 의존성 해석까지 제외하려면 저장소를 체크아웃하고 `Verify/` 폴더를 로컬 Swift 패키지로 추가합니다. 두 방법 중 하나만 사용합니다.
+`https://github.com/koreaaitel/sdk-ios.git`의 0.2.0 버전을 Xcode 패키지로 추가하고 앱 타깃에서 `KoreaAITelVerify` 제품을 선택합니다. WebRTC 의존성 해석까지 제외하려면 저장소를 체크아웃하고 `Verify/` 폴더를 로컬 Swift 패키지로 추가합니다. 두 방법 중 하나만 사용합니다.
 
 ## 앱 연동
 
