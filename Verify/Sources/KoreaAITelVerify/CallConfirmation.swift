@@ -1,6 +1,10 @@
 import Foundation
 import SwiftUI
 
+#if os(iOS)
+  import UIKit
+#endif
+
 /// Review preview only. This version cannot start or authorize a phone call.
 @available(iOS 16.0, *)
 public enum CallReviewResult: String, Decodable, Sendable {
@@ -106,6 +110,7 @@ public enum CallReviewResult: String, Decodable, Sendable {
     @Environment(\.scenePhase) private var phase
     @State private var completed = false
     @State private var submitting = false
+    @State private var opened = false
     private let selection: String
     private let onFinish: (CallReviewResult) -> Void
 
@@ -155,11 +160,10 @@ public enum CallReviewResult: String, Decodable, Sendable {
         if !completed && !submitting { Button("취소", role: .cancel) { respond(false) } }
       }
       .padding()
-      .task {
-        guard phase == .active else {
-          complete(.canceled)
-          return
-        }
+      .task(id: phase) {
+        // A cold launch starts inactive. Only leaving an active review cancels it.
+        guard phase == .active, !opened, !completed, !submitting else { return }
+        opened = true
         do {
           try await review.prepare()
           if let p = review.prompt {
@@ -169,8 +173,17 @@ public enum CallReviewResult: String, Decodable, Sendable {
           }
         } catch { if !Task.isCancelled { complete(.blocked) } }
       }
+      .onReceive(
+        NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)
+      ) { _ in
+        if opened { respond(false) }
+      }
+      .onReceive(NotificationCenter.default.publisher(for: UIScene.willDeactivateNotification)) {
+        _ in
+        if opened { respond(false) }
+      }
       .onChange(of: selection) { _ in respond(false) }
-      .onChange(of: phase) { if $0 != .active { respond(false) } }
+      .onChange(of: phase) { if opened && $0 != .active { respond(false) } }
       .onDisappear { respond(false) }
     }
   }

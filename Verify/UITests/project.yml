@@ -1,0 +1,31 @@
+name: Review
+settings:
+  SWIFT_VERSION: "6.0"
+  GENERATE_INFOPLIST_FILE: YES
+targets:
+  Preview:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources: [Preview, ../Sources/KoreaAITelVerify]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.koreaaitel.localreview
+      INFOPLIST_KEY_UILaunchScreen_Generation: YES
+  UITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources: [UITests]
+    dependencies:
+      - target: Preview
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.koreaaitel.localreview.tests
+      TEST_TARGET_NAME: Preview
+schemes:
+  Preview:
+    build:
+      targets:
+        Preview: all
+        UITests: [test]
+    test:
+      targets: [UITests]
