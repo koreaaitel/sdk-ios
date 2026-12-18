@@ -21,18 +21,22 @@ final class AudioRecoveryTests: XCTestCase {
 
     func testCaptureStoppedAndRxGrowingDoesNotVerifyBeforeActualResume() {
         var recovery = AudioRecovery()
-        let actions = (0..<6).compactMap { i in
-            recovery.observe(frame(i < 4 ? 0 : 50, i * 50, input: i < 4 ? 0 : 1000, output: i * 8000),
-                             enabled: true, mayRestart: true, now: Double(i))
+        let actions = (0..<6).compactMap { (i: Int) -> AudioRecovery.Action? in
+            let sent: Int = i < 4 ? 0 : 50
+            let input: Int = i < 4 ? 0 : 1000
+            let stats = frame(sent, i * 50, input: input, output: i * 8000)
+            return recovery.observe(stats, enabled: true, mayRestart: true, now: Double(i))
         }
         XCTAssertEqual(actions, [.attempt(.capture), .verified(.playout)])
     }
 
     func testInputCounterStopsBeforeFirstOutboundReportExists() {
         var recovery = AudioRecovery()
-        let actions = (0..<6).compactMap { i in
-            recovery.observe(frame(i < 3 ? nil : i * 50, i * 50, input: i < 3 ? 0 : i * 1000),
-                             enabled: true, mayRestart: true, now: Double(i))
+        let actions = (0..<6).compactMap { (i: Int) -> AudioRecovery.Action? in
+            let sent: Int? = i < 3 ? nil : i * 50
+            let input: Int = i < 3 ? 0 : i * 1000
+            let stats = frame(sent, i * 50, input: input)
+            return recovery.observe(stats, enabled: true, mayRestart: true, now: Double(i))
         }
         XCTAssertEqual(actions, [.attempt(.capture), .verified(.packets)])
     }
@@ -40,7 +44,7 @@ final class AudioRecoveryTests: XCTestCase {
     func testPlayoutStallIsNotVerifiedByTransmitOrPacketCountersAlone() {
         for deviceSupported in [false, true] {
             var recovery = AudioRecovery()
-            let actions = (0..<5).compactMap { i in
+            let actions = (0..<5).compactMap { (i: Int) -> AudioRecovery.Action? in
                 let output = i < 4 ? 0 : 8000
                 return recovery.observe(frame(i * 50, i * 50, input: i * 1000,
                                               output: deviceSupported ? output : nil,
@@ -85,7 +89,7 @@ final class AudioRecoveryTests: XCTestCase {
 
     func testDisabledAudioStillRecoversWhenStatisticsNeverRespond() {
         var recovery = AudioRecovery()
-        let actions = (0..<15).compactMap { i in
+        let actions = (0..<15).compactMap { (i: Int) -> AudioRecovery.Action? in
             recovery.observe(nil, enabled: false, mayRestart: true, now: Double(i))
         }
         XCTAssertEqual(actions, [.attempt(.disabled), .attempt(.disabled), .attempt(.disabled), .exhausted(.disabled)])
@@ -121,11 +125,11 @@ final class AudioRecoveryTests: XCTestCase {
 
     func testSimultaneousInputAndOutputStallWaitsForBoth() {
         var recovery = AudioRecovery()
-        let actions = (0...7).compactMap { i in
-            recovery.observe(frame(max(0, i - 2) * 50, i * 50,
-                                   input: max(0, i - 2) * 1000,
-                                   decoded: max(0, i - 5) * 8000),
-                             enabled: true, mayRestart: true, now: Double(i))
+        let actions = (0...7).compactMap { (i: Int) -> AudioRecovery.Action? in
+            let capture = max(0, i - 2)
+            let decoded = max(0, i - 5) * 8000
+            let stats = frame(capture * 50, i * 50, input: capture * 1000, decoded: decoded)
+            return recovery.observe(stats, enabled: true, mayRestart: true, now: Double(i))
         }
         XCTAssertEqual(actions, [.attempt(.capture), .attempt(.playout), .verified(.packets)])
     }
