@@ -67,3 +67,35 @@ open VerifySample.xcodeproj
 ```
 
 [샘플](../Examples/VerifySample/App/Sample.swift)은 기본 설정에서 외부 요청을 차단합니다. 실제 인증은 예제 주소와 토큰 공급자를 고객사 서버 및 로그인 구현으로 교체한 뒤 활성화된 환경에서 시험합니다. iPhone 실행 시 개발 팀과 고유 번들 ID를 설정합니다. Test 동작은 모의 HTTP 응답을 사용하며 실기기에서는 Secure Enclave 서명도 확인합니다. 실제 문자 발송은 사용자가 승인해야 합니다.
+
+## 본인번호 통화 확인 · iPhone 개발 미리보기
+
+이 기능은 이 브랜치에서 시험할 수 있습니다. 출시된 0.3.0에는 포함되지 않습니다. 앱 서버는 로그인한 사용자의 등록만 관리합니다. 확인 화면의 결과로 실제 통화를 시작할 수 없습니다.
+
+1. [VoiceSample](../Examples/VoiceSample/VoiceSample/CallerPreview.swift)의 서버 주소와 사용자별 로그인 토큰 공급자를 설정합니다. 로그아웃하거나 계정을 바꿀 때는 해당 사용자의 클라이언트와 화면 상태를 폐기합니다.
+2. 번호 인증 후 받은 기기 연결 ID로 등록합니다. [서버 예제](../Examples/CallerBackend/registrations.mjs)의 인증 함수와 조직별 권한 조회 함수를 구현하세요. 공용 070은 로그인 사용자의 배정 정보에서 가져옵니다. 앱에는 서비스 키를 넣지 않습니다.
+3. 실제 070 착신이 연결된 동안에만 VoiceCallKit의 연결 ID를 전달합니다. 연결이 바뀌거나 끊어지면 화면을 닫습니다. 이 ID만으로 사용자의 동의나 회선 소유가 증명되지 않습니다.
+
+```swift
+let entry = try await client.registerCaller(deviceBindingID: bindingID)
+let current = try await client.getCallerRegistration(entry.registrationId)
+if current.status == .active, let mediaID = callKit.connectedIncomingCallID {
+    let screen = CallConfirmationView(
+        client: client, registrationID: current.registrationId,
+        destination: destination, mediaID: mediaID
+    ) { result in
+        // 취소, 만료, 차단 또는 독립 승인 미확인으로 종료됩니다.
+        showReviewResult(result)
+    }
+    presentReview(screen)
+}
+```
+
+| 고객사 서버 경로 | SDK 함수 |
+|---|---|
+| POST /v2/caller-registrations | registerCaller(deviceBindingID:) |
+| GET /v2/caller-registrations/{id} | getCallerRegistration(_:) |
+| POST /v2/caller-registrations/{id}/suspend | suspendCaller(_:) |
+| DELETE /v2/caller-registrations/{id} | revokeCaller(_:) |
+
+계정에 허용된 서버 키로 요청하고 앱과 사용자 헤더를 서버에서 설정하세요. 요청 본문의 deviceBindingId에 서버가 sharedNumber를 추가합니다. 동일한 활성 등록을 다시 요청하면 기존 등록 ID를 반환합니다. 중지된 등록은 해제 후 새 인증으로 등록합니다. 401·403은 로그인 및 서버 권한, 404는 기능 활성화, 409는 기기 연결과 번호 배정을 확인하세요. 결과를 받지 못한 요청은 상태를 먼저 조회합니다. 통화 확인을 자동 재시도하거나 일반 SIP 발신으로 대체하지 않습니다.

@@ -46,6 +46,7 @@ private struct Home: View {
                     .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 #else
                 deviceControls
+                CallerPreview(receiver: receiver)
                 #endif
                 installation
                 timeline

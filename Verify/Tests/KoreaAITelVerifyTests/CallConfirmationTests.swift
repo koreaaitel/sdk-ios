@@ -116,3 +116,51 @@ private struct ReviewKey: SigningKey {
     await #expect(throws: VerifyError.invalid) { try await review.finish(confirm: true) }
   }
 }
+
+@Test @MainActor func callerManagementUsesOnlyTheAppBackend() async throws {
+  let id = "CR_" + String(repeating: "b", count: 32)
+  let binding = "DB_" + String(repeating: "a", count: 32)
+  var calls: [String] = []
+  var http = try HTTP(backend: URL(string: "https://example.invalid")!) { "signed-in-user" }
+  http.send = { request in
+    let url = try #require(request.url)
+    #expect(url.host == "example.invalid")
+    #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer signed-in-user")
+    calls.append((request.httpMethod ?? "") + " " + url.path)
+    if calls.count == 1 {
+      let body = try JSONDecoder().decode(
+        [String: String].self, from: try #require(request.httpBody))
+      #expect(body == ["deviceBindingId": binding])
+    } else {
+      #expect(request.httpBody == nil)
+    }
+    let state = ["active", "active", "suspended", "revoked", "active"][calls.count - 1]
+    return (
+      try JSONSerialization.data(withJSONObject: [
+        "registrationId": calls.count == 5 ? "CR_" + String(repeating: "c", count: 32) : id,
+        "status": state,
+      ]),
+      HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+    )
+  }
+  let client = KoreaAITelVerify(http: http) { create in
+    #expect(!create)
+    return ReviewKey()
+  }
+  await #expect(throws: VerifyError.invalid) { try await client.getCallerRegistration("../calls") }
+  await #expect(throws: VerifyError.invalid) {
+    try await client.registerCaller(deviceBindingID: id)
+  }
+  let registered = try await client.registerCaller(deviceBindingID: binding)
+  #expect(registered.registrationId == id)
+  #expect(try await client.getCallerRegistration(id).status == .active)
+  #expect(try await client.suspendCaller(id).status == .suspended)
+  #expect(try await client.revokeCaller(id).status == .revoked)
+  await #expect(throws: VerifyError.invalid) { try await client.getCallerRegistration(id) }
+  let path = "/v2/caller-registrations/" + id
+  #expect(
+    calls == [
+      "POST /v2/caller-registrations", "GET " + path, "POST " + path + "/suspend", "DELETE " + path,
+      "GET " + path,
+    ])
+}
