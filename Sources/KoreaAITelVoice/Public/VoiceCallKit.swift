@@ -60,6 +60,12 @@ public final class VoiceCallKit: NSObject, VoiceClientDelegate, @preconcurrency 
     public private(set) var phase = Phase.idle {
         didSet { if phase != oldValue { onPhaseChange?(phase) } }
     }
+    /// Connected incoming SIP dialog only. This identifier is not an authorization.
+    public var connectedIncomingCallID: UUID? {
+        guard phase == .active, let call, call.direction == .incoming, call.state == .connected else { return nil }
+        return call.uuid
+    }
+
     public var onPhaseChange: ((Phase) -> Void)?
     public var onRegistration: ((VoiceRegistrationState) -> Void)?
     /// 연결된 통화의 로컬 오디오 상태. 녹음이나 원시 음성 데이터는 포함하지 않는다.

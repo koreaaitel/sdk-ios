@@ -29,6 +29,7 @@ final class Receiver: NSObject, ObservableObject, UIApplicationDelegate {
     private var device: VoiceDeviceRegistration?
     private var client: VoiceClient?
     private var registry: PKPushRegistry?
+    var connectedIncomingCallID: UUID? { systemCalls.connectedIncomingCallID }
     private lazy var systemCalls = VoiceCallKit()
     private var refreshRequired = false
 
