@@ -81,6 +81,19 @@ private final class RedirectBlocker: NSObject, URLSessionTaskDelegate {
       request.httpBody = try JSONEncoder().encode(body)
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     }
+    return try await execute(request)
+  }
+
+  func callerRequest<T: Decodable>(_ body: [String: String], cancel: Bool = false) async throws -> T {
+    let path = "https://api.koreaaitel.com/sdk/v2/caller-confirmations"
+    var request = URLRequest(url: URL(string: cancel ? path + "/response" : path)!)
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = try JSONEncoder().encode(body)
+    return try await execute(request)
+  }
+
+  private func execute<T: Decodable>(_ request: URLRequest) async throws -> T {
     let data: Data
     let response: URLResponse
     do { (data, response) = try await send(request) } catch { throw VerifyError.network }

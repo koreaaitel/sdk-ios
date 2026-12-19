@@ -228,3 +228,98 @@ private struct TestKey: SigningKey {
   await #expect(throws: VerifyError.invalid) { try await c.verifyPhoneNumber("01000000000") }
   #expect(f.requests.count == 1)
 }
+
+@MainActor
+struct CallerApprovalTests {
+  let registration = "CR_" + String(repeating: "c", count: 32)
+  let destination = "01000000001"
+  let confirmation = "CC_" + String(repeating: "b", count: 32)
+
+  @Test func handoffAndMissingApp() async throws {
+    for installed in [true, false] {
+      var http = try HTTP(backend: URL(string: "https://example.invalid")!) {
+        Issue.record("Account credentials must never be requested")
+        throw VerifyError.invalid
+      }
+      var paths: [String] = []
+      var opened: [URL] = []
+      let key = TestKey()
+      http.send = { request in
+        let url = try #require(request.url)
+        paths.append(url.path)
+        #expect(url.host == "api.koreaaitel.com")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
+        let body = try JSONDecoder().decode([String: String].self, from: request.httpBody!)
+        #expect(body["destination"] == destination)
+        #expect(body["registrationId"] == registration)
+        let response: [String: Any]
+        if paths.count == 1 {
+          #expect(body["decision"] == nil)
+          response = fixture()
+        } else {
+          #expect(body["decision"] == "cancel")
+          #expect(body["confirmationId"] == confirmation)
+          response = ["state": "canceled", "callAllowed": false]
+        }
+        return (
+          try JSONSerialization.data(withJSONObject: response),
+          HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        )
+      }
+      let client = KoreaAITelVerify(http: http) { create in
+        #expect(!create)
+        return key
+      }
+      do {
+        try await client.handOff(destination, registrationID: registration) { url in
+          opened.append(url)
+          return installed
+        }
+        #expect(installed)
+      } catch CallerApprovalError.appUnavailable {
+        #expect(!installed)
+      }
+      #expect(
+        opened.map(\.absoluteString) == [
+          "https://platform.koreaaitel.com/caller/approve#" + confirmation
+        ])
+      let path = "/sdk/v2/caller-confirmations"
+      #expect(paths == (installed ? [path] : [path, path + "/response"]))
+    }
+  }
+
+  private func fixture() -> [String: Any] {
+    [
+      "confirmationId": confirmation, "destination": destination, "caller": "010****0000",
+      "nonce": String(repeating: "x", count: 43), "context": String(repeating: "y", count: 43),
+      "expiresAt": Int64(Date().timeIntervalSince1970 * 1000) + 30000,
+    ]
+  }
+
+  @Test func rejectInvalidHandoff() async throws {
+    for (field, value) in [
+      ("confirmationId", "CC_../?"), ("destination", "01000000002"),
+      ("caller", "01000000000"), ("expiresAt", "0"), ("nonce", ""),
+    ] {
+      var http = try HTTP(backend: URL(string: "https://example.invalid")!) { "unused" }
+      http.send = { request in
+        var response = fixture()
+        response[field] = field == "expiresAt" ? 0 : value
+        return (
+          try JSONSerialization.data(withJSONObject: response),
+          HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        )
+      }
+      let client = KoreaAITelVerify(http: http) { _ in TestKey() }
+      do {
+        try await client.handOff(destination, registrationID: registration) { _ in
+          Issue.record("Invalid response opened an app")
+          return true
+        }
+        Issue.record("Invalid response accepted")
+      } catch let error as VerifyError {
+        #expect(error == (field == "expiresAt" ? .expired : .invalid))
+      }
+    }
+  }
+}

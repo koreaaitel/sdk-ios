@@ -48,7 +48,7 @@ private struct Challenge: Decodable {
 @MainActor public final class KoreaAITelVerify {
   var http: HTTP
   let key: (Bool) throws -> any SigningKey
-  private var busy = false
+  var busy = false
   public private(set) var pendingSessionID: String?
   private var pending: (VerificationRequest, String, any SigningKey)?
 
