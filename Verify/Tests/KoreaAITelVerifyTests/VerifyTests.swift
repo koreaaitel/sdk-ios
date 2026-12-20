@@ -234,6 +234,7 @@ struct CallerApprovalTests {
   let registration = "CR_" + String(repeating: "c", count: 32)
   let destination = "01000000001"
   let confirmation = "CC_" + String(repeating: "b", count: 32)
+  let media = UUID(uuidString: "0B2749B6-21A7-4752-A30A-486B00790E4F")!
 
   @Test func handoffAndMissingApp() async throws {
     for installed in [true, false] {
@@ -252,6 +253,7 @@ struct CallerApprovalTests {
         let body = try JSONDecoder().decode([String: String].self, from: request.httpBody!)
         #expect(body["destination"] == destination)
         #expect(body["registrationId"] == registration)
+        #expect(body["mediaId"] == "0b2749b6-21a7-4752-a30a-486b00790e4f")
         let response: [String: Any]
         if paths.count == 1 {
           #expect(body["decision"] == nil)
@@ -271,7 +273,7 @@ struct CallerApprovalTests {
         return key
       }
       do {
-        try await client.handOff(destination, registrationID: registration) { url in
+        try await client.handOff(destination, registrationID: registration, mediaID: media) { url in
           opened.append(url)
           return installed
         }
@@ -312,7 +314,7 @@ struct CallerApprovalTests {
       }
       let client = KoreaAITelVerify(http: http) { _ in TestKey() }
       do {
-        try await client.handOff(destination, registrationID: registration) { _ in
+        try await client.handOff(destination, registrationID: registration, mediaID: media) { _ in
           Issue.record("Invalid response opened an app")
           return true
         }

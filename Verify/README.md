@@ -75,7 +75,9 @@ open VerifySample.xcodeproj
 번호 인증 때 사용한 같은 `KoreaAITelVerify` 인스턴스에서 사용자가 통화를 선택한 경우에만 호출합니다.
 
 ```swift
-try await verify.presentCallConfirmation(to: destination, registrationID: registrationID)
+// call.uuid: 연결된 KoreaAITelVoice 통화의 UUID(SIP Call-ID)
+try await verify.presentCallConfirmation(
+  to: destination, registrationID: registrationID, mediaID: call.uuid)
 ```
 
 수신번호는 구분 기호 없는 국내 번호입니다. SDK는 기존 설치 키로 확인 요청에 서명합니다.
