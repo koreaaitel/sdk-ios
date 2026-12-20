@@ -76,6 +76,9 @@ public final class VoiceCallKit: NSObject, VoiceClientDelegate, @preconcurrency 
     private var startSession: ((UUID) -> Call?)?
     private var outgoing = OutgoingRequest()
     private var currentID: UUID? { call?.uuid ?? invite?.uuid ?? outgoing.id }
+    /// 연결된(active) 통화의 UUID. SIP Call-ID 와 같다. 연결 전이거나 통화가 없으면 nil.
+    /// KoreaAITelVerify 의 통화 승인 요청에 이 값을 넘긴다.
+    public var activeCallID: UUID? { phase == .active ? call?.uuid : nil }
 
     public override init() {
         let config = CXProviderConfiguration()
