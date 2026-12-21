@@ -23,10 +23,13 @@ extension KoreaAITelVerify {
   #if os(iOS)
     /// Preview. Completion means only that iOS opened the approval app.
     /// Never infer consent, call progress or billing from this return value.
+    /// `mediaID` is the live call's SIP Call-ID (the KoreaAITelVoice call UUID).
+    /// The server only accepts a request bound to that exact voice session.
     @available(iOSApplicationExtension, unavailable)
-    public func presentCallConfirmation(to destination: String, registrationID: String) async throws
-    {
-      try await handOff(destination, registrationID: registrationID) { url in
+    public func presentCallConfirmation(
+      to destination: String, registrationID: String, mediaID: UUID
+    ) async throws {
+      try await handOff(destination, registrationID: registrationID, mediaID: mediaID) { url in
         guard UIApplication.shared.applicationState == .active else { return false }
         return await UIApplication.shared.open(url, options: [.universalLinksOnly: true])
       }
@@ -34,7 +37,7 @@ extension KoreaAITelVerify {
   #endif
 
   func handOff(
-    _ destination: String, registrationID: String, open: (URL) async -> Bool
+    _ destination: String, registrationID: String, mediaID: UUID, open: (URL) async -> Bool
   ) async throws {
     guard !busy, pendingSessionID == nil else { throw VerifyError.busy }
     guard registrationID.wholeMatch(of: /CR_[a-f0-9]{32}/) != nil,
@@ -45,7 +48,7 @@ extension KoreaAITelVerify {
     try Task.checkCancellation()
     let signer = try key(false)
     let request = UUID().uuidString.lowercased()
-    let media = UUID().uuidString.lowercased()
+    let media = mediaID.uuidString.lowercased()
     let statement = [registrationID, request, media, destination].joined(separator: ".")
     var body = [
       "registrationId": registrationID, "requestId": request, "mediaId": media,
