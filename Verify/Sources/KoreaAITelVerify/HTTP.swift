@@ -93,6 +93,17 @@ private final class RedirectBlocker: NSObject, URLSessionTaskDelegate {
     return try await execute(request)
   }
 
+  /// Customer SDK only (#3710): /sdk/v2/caller-confirmations/<path>, no bearer.
+  func callerPost<T: Decodable>(_ path: String, _ body: [String: String]) async throws -> T {
+    guard path.wholeMatch(of: /[a-z\-\/]{1,40}/) != nil else { throw VerifyError.invalid }
+    var request = URLRequest(
+      url: URL(string: "https://api.koreaaitel.com/sdk/v2/caller-confirmations/" + path)!)
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = try JSONEncoder().encode(body)
+    return try await execute(request)
+  }
+
   private func execute<T: Decodable>(_ request: URLRequest) async throws -> T {
     let data: Data
     let response: URLResponse
