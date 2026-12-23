@@ -83,6 +83,20 @@ private final class RedirectBlocker: NSObject, URLSessionTaskDelegate {
       request.httpBody = try JSONEncoder().encode(body)
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     }
+    return try await perform(request)
+  }
+
+  /// A registered device signs its own requests, so these carry no login or session token.
+  func device<T: Decodable>(_ path: String, _ body: some Encodable) async throws -> T {
+    var request = URLRequest(
+      url: URL(string: "https://api.koreaaitel.com/sdk/v2/caller-devices/")!.appending(path: path))
+    request.httpMethod = "POST"
+    request.httpBody = try JSONEncoder().encode(body)
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    return try await perform(request)
+  }
+
+  private func perform<T: Decodable>(_ request: URLRequest) async throws -> T {
     let data: Data
     let response: URLResponse
     do { (data, response) = try await send(request) } catch { throw VerifyError.network }

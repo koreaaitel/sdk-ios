@@ -91,6 +91,44 @@ final class VoiceCallKitTests: XCTestCase {
     }
 
     @MainActor
+    func testRefusedOneCallClientRestoresTheIncomingLine() async throws {
+        let kit = VoiceCallKit()
+        let (incoming, _, _, _) = makeClient()
+        let (oneCall, _, media, _) = makeClient()
+        kit.attach(incoming)
+        XCTAssertFalse(kit.startCall(to: "01000000000", line: "07000000000", callID: UUID(),
+                                     expiresAt: Date().addingTimeInterval(-1), client: oneCall))
+        XCTAssertEqual(kit.phase, .idle)
+        XCTAssertTrue(incoming.delegate === kit)
+        XCTAssertNil(oneCall.delegate)
+        XCTAssertTrue(media.sessions.isEmpty)
+    }
+
+    @MainActor
+    func testLogoutWhenAOneCallSessionEndsIsNotUndone() async throws {
+        for logsOut in [true, false] {
+            let kit = VoiceCallKit()
+            let (incoming, _, _, _) = makeClient()
+            let (oneCall, _, _, _) = makeClient()
+            kit.attach(incoming)
+            kit.useForOneCall(oneCall)
+            XCTAssertTrue(oneCall.delegate === kit)
+            XCTAssertNil(incoming.delegate)
+            var restoredBeforeIdle = false
+            kit.onPhaseChange = { phase in
+                guard phase == .idle else { return }
+                restoredBeforeIdle = incoming.delegate === kit
+                if logsOut { XCTAssertTrue(kit.attach(nil)) }
+            }
+            _ = try XCTUnwrap(kit.prepareStart(to: "000", deadline: Date.timeIntervalSinceReferenceDate + 30) { _ in nil })
+            kit.end()
+            XCTAssertTrue(restoredBeforeIdle)
+            XCTAssertNil(oneCall.delegate)
+            XCTAssertEqual(incoming.delegate === kit, !logsOut)
+        }
+    }
+
+    @MainActor
     func testSystemActionsWithOfflineMedia() async throws {
         let kit = VoiceCallKit()
         let provider = CXProvider(configuration: CXProviderConfiguration())
