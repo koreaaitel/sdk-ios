@@ -142,6 +142,8 @@ public final class Call {
     /// 지금까지 보낸 음성 패킷 수(모르면 nil). 입출력과 함께 보려면 `audioStats()`를 쓴다.
     public func sentAudioPackets() async -> Int? { await media.sentAudioPackets() }
 
+    func closeMedia() { media.close() }
+
     public func hangup() async {
         if case .ended = state { return }
         stopAudioRecovery()

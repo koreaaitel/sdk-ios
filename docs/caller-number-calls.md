@@ -147,6 +147,7 @@ func didTapSendCode() async {
 app.post('/v2/verification-sessions', async (req, res) => {
   const response = await kat('POST', '/v2/verification-sessions', req.member, {
     ...req.body,
+    policyId: 'caller_number', // 본인 확인이 필요한 010 등록
     appId: APP_ID,
     externalUserId: req.member.id,
   });
@@ -237,7 +238,9 @@ app.post('/me/caller-number/confirm', async (req, res) => {
   const response = await kat('GET', '/v2/verification-sessions/' + sessionId, req.member);
   const result = await response.json();
 
-  if (result.status !== 'verified') return res.status(409).json({ code: 'not_verified' });
+  // callerProfileId는 010 본인 확인을 마친 등록에만 있습니다.
+  if (result.status !== 'verified' || !result.callerProfileId)
+    return res.status(409).json({ code: 'not_verified' });
   await db.saveCallerProfile(req.member.id, result.callerProfileId);
   res.json({ registered: true });
 });

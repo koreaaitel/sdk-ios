@@ -418,6 +418,8 @@ public final class VoiceCallKit: NSObject, VoiceClientDelegate, @preconcurrency 
         let pending = invite
         let active = call
         active?.stopAudioRecovery()
+        // 바로 다시 걸면 마이크가 켜진다. 종료 신호를 주고받는 동안 이 통화로 소리가 새지 않게 먼저 닫는다.
+        active?.closeMedia()
         reset()
         Task { await pending?.reject(); await active?.hangup() }
     }

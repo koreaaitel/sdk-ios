@@ -105,7 +105,7 @@ saveBinding(registration.deviceBindingID)
 
 ### 고객사 서버
 
-- `POST /v2/verification-sessions`의 `policyId`를 그대로 전달합니다. 완료 후 `GET /v2/verification-sessions/{id}`로 `callerProfileId`를 확인해 회원과 연결합니다. 앱이 보낸 결과만으로 등록 여부를 판단하지 않습니다.
+- `POST /v2/verification-sessions`의 `policyId`는 서버가 `caller_number`로 정합니다. 완료 후 `GET /v2/verification-sessions/{id}`로 `status`와 `callerProfileId`를 확인해 회원과 연결합니다. 앱이 보낸 결과만으로 등록 여부를 판단하지 않습니다.
 - 해외에서도 인증 문자를 받아야 하므로 기존 010 회선이 켜져 있어야 합니다.
 
 Debug 빌드에서는 `KoreaAITelVerify.callerNumberDemo()`로 외부 요청 없이 화면을 확인할 수 있습니다.

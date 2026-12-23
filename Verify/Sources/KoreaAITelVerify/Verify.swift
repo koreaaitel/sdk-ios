@@ -66,9 +66,9 @@ private struct Challenge: Decodable {
       let directory = URL.applicationSupportDirectory.appending(path: "KoreaAITelVerify/" + scope)
       try self.init(http: HTTP(backend: backend, accessToken: accessToken)) { create in
         guard SecureEnclave.isAvailable else { throw VerifyError.unavailable }
-        do { return try Installation(directory: directory, create: create) } catch {
-          throw VerifyError.key
-        }
+        do { return try Installation(directory: directory, create: create) } catch let error
+          as CallerNumberError
+        { throw error } catch { throw VerifyError.key }
       }
     }
   #endif
