@@ -135,7 +135,7 @@ let started = callKit.startCall(
 - `CallerNumberError.registrationInvalid`가 오면 번호를 다시 등록합니다.
 - 접속 정보는 저장하지 않습니다. 30초 안에 시작하지 않으면 다시 받습니다.
 
-전체 흐름은 [010 전화 예제](../Examples/PhoneSample/README.md)에서 확인할 수 있습니다.
+처음부터 통화까지의 호출 순서는 [010 번호로 전화 걸기](../docs/caller-number-calls.md)에, 동작하는 앱은 [010 전화 예제](../Examples/PhoneSample/README.md)에 있습니다.
 
 ## 샘플과 테스트
 

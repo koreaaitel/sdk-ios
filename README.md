@@ -6,7 +6,7 @@
 
 한국AI통신 070 번호로 걸려 온 전화를 iPhone 앱에서 받는 Swift 패키지입니다. 앱이 PushKit으로 받은 푸시를 전달하면 SDK가 CallKit, SIP 등록과 WebRTC 음성을 처리합니다. 이 가이드에서 발급하는 기기 자격은 **착신 전용**입니다.
 
-[010 전화 예제](Examples/PhoneSample/README.md) · [시뮬레이터 예제](Examples/VoiceSample/README.md) · [앱 서버 연동](docs/integration.md) · [공개 API 소스](Sources/KoreaAITelVoice/Public)
+[010 번호로 전화 걸기](docs/caller-number-calls.md) · [010 전화 예제](Examples/PhoneSample/README.md) · [시뮬레이터 예제](Examples/VoiceSample/README.md) · [앱 서버 연동](docs/integration.md) · [공개 API 소스](Sources/KoreaAITelVoice/Public)
 
 > 프리뷰에서는 API가 바뀔 수 있습니다. 실제 착신은 계정과 회선에 해당 기능이 활성화되고 앱의 APNs 발송 자격이 등록되어 있어야 합니다. 시뮬레이터에서는 화면 흐름과 SDK를 시험할 수 있습니다. 실기기 푸시 전달과 백그라운드 착신은 별도 검증이 필요합니다.
 

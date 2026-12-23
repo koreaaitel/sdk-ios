@@ -87,6 +87,8 @@ iPhone은 통화 서버의 5063 포트로 연결합니다. 회사 와이파이�
 
 ## 내 앱에 넣기
 
+호출 순서와 코드는 [010 번호로 전화 걸기](../../docs/caller-number-calls.md)를 따라 하세요. 요약하면 다음과 같습니다.
+
 1. Swift 패키지 `https://github.com/koreaaitel/sdk-ios.git`에서 `KoreaAITelVerify`와 `KoreaAITelVoice`를 추가합니다.
 2. 앱 타깃에 **App Attest**와 **Background Modes → Audio, Voice over IP**를 켭니다.
 3. `NSMicrophoneUsageDescription`과 `NSCameraUsageDescription`을 적습니다. 카메라는 사용하지 않지만 WebRTC에 관련 코드가 들어 있어 필요합니다.
