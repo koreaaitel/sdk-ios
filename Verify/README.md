@@ -81,6 +81,31 @@ CallerNumberView(client: client) { registration in
 
 Debug 빌드에서는 `KoreaAITelVerify.callerNumberDemo()`로 외부 요청 없이 화면을 확인할 수 있습니다.
 
+## 등록한 010 번호로 전화 걸기
+
+통화할 때마다 서버가 등록 상태와 앱을 확인하고 한 통화만 쓸 수 있는 접속 정보를 발급합니다. 상대에게 표시할 번호는 서버가 정합니다. 국내 번호로만 걸 수 있습니다.
+
+```swift
+// 사용자가 통화 버튼을 누른 때 호출합니다.
+let access = try await verify.authorizeCall(to: "01012345678", deviceBindingID: bindingID)
+let client = VoiceClient(
+    credential: VoiceCredential(
+        username: access.username, password: access.password, realm: access.realm,
+        webSocketURL: access.webSocketURL,
+        iceServers: access.iceServers.map {
+            VoiceIceServer(urls: $0.urls, username: $0.username, credential: $0.credential)
+        }),
+    instanceID: installationID)
+let started = callKit.startCall(
+    to: access.destination, line: access.line, callID: access.callID,
+    expiresAt: access.expiresAt, client: client)
+```
+
+- 앱 타깃에 App Attest 기능을 추가하고 한국AI통신에 앱 ID(팀 ID와 번들 ID)를 알려 주세요. 시뮬레이터에서는 걸 수 없습니다.
+- `VoiceCallKit` 하나로 착신과 발신을 함께 처리합니다. 발신이 끝나면 착신용 클라이언트로 돌아갑니다.
+- `CallerNumberError.registrationInvalid`가 오면 번호를 다시 등록합니다.
+- 접속 정보는 저장하지 않습니다. 30초 안에 시작하지 않으면 다시 받습니다.
+
 ## 샘플과 테스트
 
 ```sh

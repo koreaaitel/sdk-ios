@@ -15,6 +15,11 @@ public enum CallerNumberError: String, LocalizedError, Equatable, Sendable {
   case phoneMismatch = "phone_number_mismatch"
   /// This SDK does not contain the consent text the server requires.
   case updateRequired = "consent_required"
+  /// The registration ended, expired or belongs to another app build. Register the number again.
+  case registrationInvalid = "caller_unavailable"
+  case destinationNotAllowed = "destination_not_allowed"
+  case recipientBlocked = "recipient_blocked"
+  case clockInvalid = "device_clock_invalid"
 
   public var errorDescription: String? {
     switch self {
@@ -27,6 +32,10 @@ public enum CallerNumberError: String, LocalizedError, Equatable, Sendable {
     case .inProgress: "처리 중입니다. 잠시 후 다시 시도해 주세요."
     case .phoneMismatch: "인증한 번호가 입력한 번호와 다릅니다."
     case .updateRequired: "앱을 최신 버전으로 업데이트해 주세요."
+    case .registrationInvalid: "번호 등록이 끝났습니다. 번호를 다시 등록해 주세요."
+    case .destinationNotAllowed: "이 번호로는 전화를 걸 수 없습니다."
+    case .recipientBlocked: "수신을 거부한 번호입니다."
+    case .clockInvalid: "기기의 날짜와 시간을 확인해 주세요."
     }
   }
 

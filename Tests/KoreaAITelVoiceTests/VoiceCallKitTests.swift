@@ -91,6 +91,20 @@ final class VoiceCallKitTests: XCTestCase {
     }
 
     @MainActor
+    func testRefusedOneCallClientRestoresTheIncomingLine() async throws {
+        let kit = VoiceCallKit()
+        let (incoming, _, _, _) = makeClient()
+        let (oneCall, _, media, _) = makeClient()
+        kit.attach(incoming)
+        XCTAssertFalse(kit.startCall(to: "01000000000", line: "07000000000", callID: UUID(),
+                                     expiresAt: Date().addingTimeInterval(-1), client: oneCall))
+        XCTAssertEqual(kit.phase, .idle)
+        XCTAssertTrue(incoming.delegate === kit)
+        XCTAssertNil(oneCall.delegate)
+        XCTAssertTrue(media.sessions.isEmpty)
+    }
+
+    @MainActor
     func testSystemActionsWithOfflineMedia() async throws {
         let kit = VoiceCallKit()
         let provider = CXProvider(configuration: CXProviderConfiguration())

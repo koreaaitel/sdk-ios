@@ -35,13 +35,12 @@ struct OutgoingRequest {
     private var issued: TimeInterval = 0
     private var deadline: TimeInterval = 0
 
-    mutating func reserve(_ destination: String, until deadline: TimeInterval, now: TimeInterval) -> UUID? {
+    mutating func reserve(_ destination: String, id value: UUID = UUID(), until deadline: TimeInterval, now: TimeInterval) -> UUID? {
         guard id == nil, deadline > now, deadline - now <= 60,
               destination.range(of: #"^\+?[0-9]{3,15}\z"#, options: .regularExpression) != nil else { return nil }
         self.destination = destination
         issued = now
         self.deadline = deadline
-        let value = UUID()
         id = value
         return value
     }
@@ -71,6 +70,8 @@ public final class VoiceCallKit: NSObject, VoiceClientDelegate, @preconcurrency 
     private let controller = CXCallController()
     private var delivery = PendingReports()
     private var client: VoiceClient?
+    private var oneCallClient: VoiceClient?
+    private var restoreClient: VoiceClient?
     private var invite: CallInvite?
     private var call: Call?
     private var startSession: ((UUID) -> Call?)?
@@ -167,14 +168,47 @@ public final class VoiceCallKit: NSObject, VoiceClientDelegate, @preconcurrency 
         startSession = nil
         outgoing = OutgoingRequest()
         phase = .idle
+        restoreAfterCall()
+    }
+
+    /// 서버가 허가한 통화 한 건을 시스템 통화 화면으로 건다. 착신용 클라이언트는 통화가 끝나면 되돌린다.
+    ///
+    /// - Parameters:
+    ///   - client: 이 통화 전용 자격으로 만든 클라이언트. 다시 쓰지 않는다.
+    ///   - line: 허가 응답의 회선 번호. 상대에게 보이는 번호는 서버가 정한다.
+    ///   - callID: 허가 응답의 통화 ID. 다른 값을 쓰면 서버가 받지 않는다.
+    /// - Returns: 다른 통화 중이거나 마이크 권한이 없거나 허가 시간이 지났으면 `false`.
+    @discardableResult
+    public func startCall(to destination: String, line: String, callID: UUID, expiresAt: Date,
+                          client next: VoiceClient) -> Bool {
+        guard phase == .idle, oneCallClient == nil else { return false }
+        let previous = client
+        guard attach(next) else { return false }
+        oneCallClient = next
+        restoreClient = previous
+        let started = requestOutgoing(to: destination, id: callID, deadline: expiresAt.timeIntervalSinceReferenceDate) { id in
+            next.connect(to: destination, callerID: line, uuid: id)
+        }
+        if !started { restoreAfterCall() }
+        return started
+    }
+
+    private func restoreAfterCall() {
+        guard let used = oneCallClient else { return }
+        oneCallClient = nil
+        attach(restoreClient)
+        restoreClient = nil
+        // BYE 가 나갈 시간을 준 뒤 이 통화의 연결을 닫는다.
+        Task {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            await used.disconnectIfIdle()
+        }
     }
 
     // Deadline uses Date.timeIntervalSinceReferenceDate.
-    // No public start entry point. The future verified session must recheck
-    // server authorization when consumed, and must not fall back to SIP connect.
-    func requestOutgoing(to destination: String, deadline: TimeInterval,
+    func requestOutgoing(to destination: String, id: UUID = UUID(), deadline: TimeInterval,
                          start: @escaping (UUID) -> Call?) -> Bool {
-        guard hasMicrophone, let action = prepareStart(to: destination, deadline: deadline, start: start) else { return false }
+        guard hasMicrophone, let action = prepareStart(to: destination, id: id, deadline: deadline, start: start) else { return false }
         let id = action.callUUID
         guard outgoing.id == id else { return false }
         controller.request(CXTransaction(action: action)) { [weak self] error in
@@ -187,11 +221,11 @@ public final class VoiceCallKit: NSObject, VoiceClientDelegate, @preconcurrency 
         return true
     }
 
-    func prepareStart(to destination: String, deadline: TimeInterval,
+    func prepareStart(to destination: String, id: UUID = UUID(), deadline: TimeInterval,
                       start: @escaping (UUID) -> Call?) -> CXStartCallAction? {
         let now = Date.timeIntervalSinceReferenceDate
         guard phase == .idle, client != nil,
-              let id = outgoing.reserve(destination, until: deadline, now: now) else { return nil }
+              let id = outgoing.reserve(destination, id: id, until: deadline, now: now) else { return nil }
         startSession = start
         let action = CXStartCallAction(call: id, handle: CXHandle(type: .phoneNumber, value: destination))
         phase = .connecting
