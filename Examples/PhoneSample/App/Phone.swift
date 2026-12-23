@@ -37,8 +37,8 @@ import Observation
     #if targetEnvironment(simulator) && DEBUG
       verify = KoreaAITelVerify.callerNumberDemo()
     #else
-      let host = Bundle.main.object(forInfoDictionaryKey: "BackendHost") as? String ?? ""
-      let token = Bundle.main.object(forInfoDictionaryKey: "LoginToken") as? String ?? ""
+      let host = Self.info("BackendHost")
+      let token = Self.info("LoginToken")
       // A real app uses the signed-in user's ID and access token here.
       verify = URL(string: "https://" + host).flatMap {
         try? KoreaAITelVerify(backend: $0, userScope: "phone-sample") { token }
@@ -50,6 +50,24 @@ import Observation
 
   func registered(_ registration: CallerNumberRegistration) {
     save(binding: registration.deviceBindingID, caller: nil)
+    #if !targetEnvironment(simulator)
+      Task { await confirmRegistration() }
+    #endif
+  }
+
+  /// Your server looks the result up itself and links the caller to the member.
+  private func confirmRegistration() async {
+    guard let url = URL(string: "https://" + Self.info("BackendHost") + "/me/caller-number/confirm")
+    else { return }
+    var request = URLRequest(url: url)
+    request.httpMethod = "POST"
+    request.setValue("Bearer " + Self.info("LoginToken"), forHTTPHeaderField: "Authorization")
+    let response = try? await URLSession.shared.data(for: request).1 as? HTTPURLResponse
+    if response?.statusCode != 200 { message = "등록 결과를 서버에 저장하지 못했습니다." }
+  }
+
+  private static func info(_ key: String) -> String {
+    Bundle.main.object(forInfoDictionaryKey: key) as? String ?? ""
   }
 
   func forgetRegistration() async {

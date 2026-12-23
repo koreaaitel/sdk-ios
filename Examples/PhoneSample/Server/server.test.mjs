@@ -4,11 +4,12 @@ import { after, before, test } from 'node:test';
 import { createSampleServer } from './server.mjs';
 
 const sent = [];
+let answer = () => new Response('{"code":"slow"}', { status: 429, headers: { 'Retry-After': '7' } });
 const server = createSampleServer({
   apiKey: 'key', appId: 'app', loginToken: 'login', userId: 'member-1',
   send: async (url, init) => {
     sent.push({ url, ...init });
-    return new Response('{"code":"slow"}', { status: 429, headers: { 'Retry-After': '7' } });
+    return answer(init.method);
   },
 });
 let base;
@@ -45,5 +46,20 @@ test('정해 둔 경로만 전달한다', async () => {
     assert.equal((await fetch(base + path, { headers: login })).status, 404, path);
   assert.equal(sent.length, count);
   await fetch(base + '/v2/device-bindings/DB_' + 'a'.repeat(32), { method: 'DELETE', headers: login });
+  assert.equal(sent.at(-1).headers['X-Verify-User-Id'], 'member-1');
+});
+
+test('등록 결과는 서버가 저장한 세션으로 직접 확인한다', async () => {
+  const id = 'VS_' + 'b'.repeat(32);
+  const confirm = () => fetch(base + '/me/caller-number/confirm', { method: 'POST', headers: login });
+  assert.equal((await confirm()).status, 409);
+  let status = 'pending';
+  answer = (method) => Response.json(
+    method === 'POST' ? { verificationSessionId: id } : { status, callerProfileId: 'CP_x' });
+  await fetch(base + '/v2/verification-sessions', { method: 'POST', headers: login, body: '{}' });
+  assert.equal((await confirm()).status, 409);
+  status = 'verified';
+  assert.equal((await confirm()).status, 200);
+  assert.ok(sent.at(-1).url.endsWith('/v2/verification-sessions/' + id));
   assert.equal(sent.at(-1).headers['X-Verify-User-Id'], 'member-1');
 });

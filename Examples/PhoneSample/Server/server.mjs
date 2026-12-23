@@ -18,6 +18,21 @@ export function createSampleServer({ apiKey, appId, loginToken, userId, api = 'h
   const signedInUser = (header) =>
     timingSafeEqual(hash(header ?? ''), hash('Bearer ' + loginToken)) ? userId : null;
 
+  // 회원별 등록 정보. 실제 서버에서는 회원 데이터베이스에 저장합니다.
+  const members = new Map();
+  const call = (method, path, user, body) =>
+    send(api + path, {
+      method,
+      body,
+      redirect: 'error',
+      signal: AbortSignal.timeout(12_000),
+      headers: {
+        Authorization: 'Bearer ' + apiKey,
+        'Content-Type': 'application/json',
+        ...(body ? {} : { 'X-Verify-App-Id': appId, 'X-Verify-User-Id': user }),
+      },
+    });
+
   return createServer(async (req, res) => {
     const reply = (status, body, headers = {}) => {
       res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers });
@@ -26,6 +41,17 @@ export function createSampleServer({ apiKey, appId, loginToken, userId, api = 'h
     try {
       const user = signedInUser(req.headers.authorization);
       if (!user) return reply(401, { code: 'unauthorized' });
+      // 앱이 등록을 마치면 부르는 고객사 API. 앱이 보낸 결과를 믿지 않고 직접 조회합니다.
+      if (req.method === 'POST' && req.url === '/me/caller-number/confirm') {
+        const id = members.get(user)?.verificationSessionId;
+        if (!id) return reply(409, { code: 'not_registered' });
+        const found = await call('GET', '/v2/verification-sessions/' + id, user);
+        const result = found.ok ? await found.json() : {};
+        console.log('confirm', found.status, result.status ?? '');
+        if (result.status !== 'verified') return reply(409, { code: 'not_registered' });
+        members.set(user, { verificationSessionId: id, callerProfileId: result.callerProfileId });
+        return reply(200, { registered: true });
+      }
       const route = ROUTES.find(([method, path]) => method === req.method && path.test(req.url));
       if (!route) return reply(404, { code: 'not_found' });
 
@@ -41,19 +67,12 @@ export function createSampleServer({ apiKey, appId, loginToken, userId, api = 'h
         const allowed = route[2].filter((key) => typeof input?.[key] === 'string').map((key) => [key, input[key]]);
         body = JSON.stringify({ ...Object.fromEntries(allowed), appId, externalUserId: user });
       }
-      const upstream = await send(api + req.url, {
-        method: req.method,
-        body,
-        redirect: 'error',
-        signal: AbortSignal.timeout(12_000),
-        headers: {
-          Authorization: 'Bearer ' + apiKey,
-          'Content-Type': 'application/json',
-          ...(body ? {} : { 'X-Verify-App-Id': appId, 'X-Verify-User-Id': user }),
-        },
-      });
+      const upstream = await call(req.method, req.url, user, body);
+      const text = await upstream.text();
+      if (body && upstream.ok)
+        members.set(user, { ...members.get(user), verificationSessionId: JSON.parse(text).verificationSessionId });
       const retry = upstream.headers.get('retry-after');
-      reply(upstream.status, await upstream.text(), retry ? { 'Retry-After': retry } : {});
+      reply(upstream.status, text, retry ? { 'Retry-After': retry } : {});
       console.log(req.method, req.url.split('/')[2], upstream.status);
     } catch (error) {
       console.error('요청 실패', error?.name);
