@@ -147,6 +147,8 @@ public final class Call {
     public func hangup() async {
         if case .ended = state { return }
         stopAudioRecovery()
+        // 종료 신호의 응답을 기다리는 동안 마이크가 나가지 않게 음성부터 닫는다.
+        closeMedia()
         await client?.hangup(self)
     }
 
