@@ -19,7 +19,8 @@ struct Installation: SigningKey {
     if FileManager.default.fileExists(atPath: file.path) {
       key = try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: Data(contentsOf: file))
     } else {
-      guard create else { throw VerifyError.key }
+      // A new phone or a reinstalled app has no key. Only a new registration can replace it.
+      guard create else { throw CallerNumberError.registrationInvalid }
       key = try SecureEnclave.P256.Signing.PrivateKey()
       try key.dataRepresentation.write(to: file, options: [.atomic, .completeFileProtection])
     }

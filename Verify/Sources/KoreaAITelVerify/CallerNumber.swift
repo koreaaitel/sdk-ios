@@ -186,13 +186,17 @@ extension KoreaAITelVerify {
       id: id, token: token, challenge: checked.challenge, expires: checked.expires, signer: signer)
   }
 
-  /// Requests a code. Call only after the person agreed to `CallerConsent.text`.
-  public func sendCallerCode(to applicant: CallerApplicant) async throws -> CallerCodeDelivery {
-    try await deliver(
+  /// Requests a code. Your screen shows `CallerConsent.text` first and the person agrees to it.
+  /// - Parameter consentVersion: The `CallerConsent.version` of the text the person agreed to.
+  public func sendCallerCode(
+    to applicant: CallerApplicant, consentVersion: String
+  ) async throws -> CallerCodeDelivery {
+    guard consentVersion == CallerConsent.version else { throw CallerNumberError.updateRequired }
+    return try await deliver(
       "send",
       [
         "name": applicant.name, "identityNumber": applicant.identityNumber,
-        "operator": applicant.carrier.rawValue, "consentVersion": CallerConsent.version,
+        "operator": applicant.carrier.rawValue, "consentVersion": consentVersion,
       ])
   }
 

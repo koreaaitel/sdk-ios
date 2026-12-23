@@ -61,23 +61,52 @@ SDK는 backend 경로 뒤에 아래 경로를 추가합니다. 고객사 서버�
 
 010 번호로 전화를 걸기 전에 사용자가 그 번호의 주인인지 확인하고 이 기기를 등록합니다. 010 발신을 사용하도록 승인된 계정에서만 동작합니다. 웹 창이나 통신사 앱을 열지 않고 앱 안에서 진행합니다. 본인인증 결과를 회원가입이나 성인 확인에 사용할 수 없습니다.
 
+화면은 앱에서 직접 만듭니다. SDK는 순서와 오류 처리를 함수로 제공합니다. [예제 화면](../Examples/PhoneSample/App/RegisterNumber.swift)을 가져가 고쳐 써도 됩니다.
+
 ```swift
-CallerNumberView(client: client) { registration in
-    // 화면 전환에만 사용합니다. 등록 여부는 고객사 서버가 확인합니다.
-    showCallScreen(registration.callerProfileID)
-}
+// 1. 등록할 번호로 시작합니다.
+try await client.beginCallerNumber("01012345678")
+
+// 2. 동의를 받은 뒤 인증번호를 요청합니다. 입력 형식이 잘못되면 applicant가 nil입니다.
+guard let applicant = CallerApplicant(
+    name: name, birthDate: birthDate, genderDigit: genderDigit, carrier: .skt) else { return }
+let delivery = try await client.sendCallerCode(
+    to: applicant, consentVersion: CallerConsent.version)
+
+// 3. 문자로 받은 6자리로 등록을 마칩니다.
+let registration = try await client.completeCallerNumber(code: code)
+saveBinding(registration.deviceBindingID)
 ```
 
-- 이름, 주민등록번호 앞 7자리, 통신사, 인증번호는 앱에서 한국AI통신으로 직접 보냅니다. 고객사 서버와 로그에 남기지 않습니다. SDK도 저장하지 않습니다.
-- 고객사 서버는 `POST /v2/verification-sessions`의 `policyId`를 그대로 전달하고, 완료 후 `GET /v2/verification-sessions/{id}`로 `callerProfileId`를 확인해 회원과 연결합니다.
+### 화면에 필요한 것
+
+| 입력 | 형식 |
+| --- | --- |
+| 이름 | 50자 이하 |
+| 주민등록번호 | 앞 6자리와 뒤 첫 자리만. 나머지는 받지 않습니다. |
+| 통신사 | `CallerOperator.allCases`와 `title` |
+| 휴대폰 번호 | 010으로 시작하는 11자리 |
+| 동의 | `CallerConsent.title`, `text`, `privacyPolicy` |
+| 인증번호 | 6자리. `textContentType(.oneTimeCode)`를 쓰면 문자에서 자동으로 채워집니다. |
+
+### 꼭 지킬 것
+
+- **동의 문구는 바꾸지 않습니다.** `CallerConsent.text`를 그대로 보여 주고 동의를 받은 뒤, 그 문구의 `CallerConsent.version`을 `sendCallerCode`에 전달합니다. 디자인은 자유입니다.
+- **입력값을 남기지 않습니다.** 이름, 주민등록번호 앞 7자리, 인증번호는 SDK가 한국AI통신으로 직접 보냅니다. 고객사 서버, 로그, 분석 도구에 보내거나 저장하지 않습니다.
+- **인증번호를 자동으로 다시 보내지 않습니다.** `sendUnconfirmed`는 문자가 갔는지 알 수 없다는 뜻입니다. 인증번호 입력칸을 보여 주고, 사용자가 누를 때만 `resendCallerCode()`를 호출합니다. 다시 보내기는 `delivery.resendAfter` 이후에 가능합니다.
+
+### 오류와 종료
+
+- `codeInvalid`: 인증번호를 다시 입력받습니다.
+- `unconfirmed`: 결과를 알 수 없습니다. 같은 인증번호로 다시 호출해도 됩니다.
+- 오류 뒤 `pendingSessionID`가 nil이면 인증이 끝난 상태입니다. 처음 입력 화면으로 돌아갑니다.
+- 번호나 정보를 바꾸거나 화면을 닫으면 `cancelCallerNumber()`를 호출합니다.
+- 나머지는 `errorDescription`을 보여 주면 됩니다.
+
+### 고객사 서버
+
+- `POST /v2/verification-sessions`의 `policyId`는 서버가 `caller_number`로 정합니다. 완료 후 `GET /v2/verification-sessions/{id}`로 `status`와 `callerProfileId`를 확인해 회원과 연결합니다. 앱이 보낸 결과만으로 등록 여부를 판단하지 않습니다.
 - 해외에서도 인증 문자를 받아야 하므로 기존 010 회선이 켜져 있어야 합니다.
-
-화면을 직접 만들 때는 `CallerConsent.text`를 그대로 보여 주고 동의를 받은 뒤 아래 순서로 호출합니다.
-
-1. `beginCallerNumber(_:)`로 시작하고 `sendCallerCode(to:)`로 인증번호를 요청합니다. 다시 받을 때는 `resendCallerCode()`를 호출합니다.
-2. `CallerNumberError.sendUnconfirmed`는 발송 여부를 알 수 없다는 뜻입니다. 자동으로 다시 보내지 말고 인증번호 입력칸을 보여 줍니다.
-3. `completeCallerNumber(code:)`로 등록을 마칩니다. `unconfirmed`면 같은 인증번호로 다시 호출해도 됩니다.
-4. 화면을 닫으면 `cancelCallerNumber()`를 호출합니다.
 
 Debug 빌드에서는 `KoreaAITelVerify.callerNumberDemo()`로 외부 요청 없이 화면을 확인할 수 있습니다.
 
@@ -105,6 +134,8 @@ let started = callKit.startCall(
 - `VoiceCallKit` 하나로 착신과 발신을 함께 처리합니다. 발신이 끝나면 착신용 클라이언트로 돌아갑니다.
 - `CallerNumberError.registrationInvalid`가 오면 번호를 다시 등록합니다.
 - 접속 정보는 저장하지 않습니다. 30초 안에 시작하지 않으면 다시 받습니다.
+
+처음부터 통화까지의 호출 순서는 [010 번호로 전화 걸기](../docs/caller-number-calls.md)에, 동작하는 앱은 [010 전화 예제](../Examples/PhoneSample/README.md)에 있습니다.
 
 ## 샘플과 테스트
 

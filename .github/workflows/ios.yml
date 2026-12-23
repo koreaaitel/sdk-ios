@@ -46,3 +46,10 @@ jobs:
         run: |
           xcodegen generate
           xcodebuild -project VerifySample.xcodeproj -scheme VerifySample -destination "$SIMULATOR" build
+      - name: Test and build the phone sample
+        working-directory: Examples/PhoneSample
+        run: |
+          node --test Server/server.test.mjs
+          cp Config.example Config.xcconfig
+          xcodegen generate
+          xcodebuild -project PhoneSample.xcodeproj -scheme PhoneSample -destination "$SIMULATOR" build

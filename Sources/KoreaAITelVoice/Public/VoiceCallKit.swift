@@ -301,6 +301,12 @@ public final class VoiceCallKit: NSObject, VoiceClientDelegate, @preconcurrency 
         if let call { request(CXSetMutedCallAction(call: call.uuid, muted: muted)) }
     }
 
+    /// 통화 중 키패드 입력(DTMF). 0-9, *, # 을 보낸다.
+    public func sendDigits(_ digits: String) {
+        guard phase == .active, digits.range(of: #"^[0-9*#]+\z"#, options: .regularExpression) != nil else { return }
+        call?.sendDigits(digits)
+    }
+
     private func request(_ action: CXAction) {
         controller.request(CXTransaction(action: action)) { error in
             if error != nil { Task { @MainActor in self.log("시스템 통화 요청 실패") } }
@@ -412,6 +418,8 @@ public final class VoiceCallKit: NSObject, VoiceClientDelegate, @preconcurrency 
         let pending = invite
         let active = call
         active?.stopAudioRecovery()
+        // 바로 다시 걸면 마이크가 켜진다. 종료 신호를 주고받는 동안 이 통화로 소리가 새지 않게 먼저 닫는다.
+        active?.closeMedia()
         reset()
         Task { await pending?.reject(); await active?.hangup() }
     }
