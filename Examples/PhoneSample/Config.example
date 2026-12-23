@@ -1,0 +1,7 @@
+// Config.xcconfig 로 복사해 채웁니다. 이 파일은 저장소에 올라가지 않습니다.
+DEVELOPMENT_TEAM =
+PRODUCT_BUNDLE_IDENTIFIER = com.example.phonesample
+// 고객사 서버 주소에서 https:// 를 뺀 값
+BACKEND_HOST = example.invalid
+// 예제 서버의 SAMPLE_LOGIN_TOKEN 과 같은 값. 실제 앱에서는 로그인한 사용자의 토큰을 씁니다.
+LOGIN_TOKEN =

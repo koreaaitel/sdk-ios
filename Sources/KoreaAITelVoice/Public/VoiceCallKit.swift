@@ -301,6 +301,12 @@ public final class VoiceCallKit: NSObject, VoiceClientDelegate, @preconcurrency 
         if let call { request(CXSetMutedCallAction(call: call.uuid, muted: muted)) }
     }
 
+    /// 통화 중 키패드 입력(DTMF). 0-9, *, # 을 보낸다.
+    public func sendDigits(_ digits: String) {
+        guard phase == .active, digits.range(of: #"^[0-9*#]+\z"#, options: .regularExpression) != nil else { return }
+        call?.sendDigits(digits)
+    }
+
     private func request(_ action: CXAction) {
         controller.request(CXTransaction(action: action)) { error in
             if error != nil { Task { @MainActor in self.log("시스템 통화 요청 실패") } }
