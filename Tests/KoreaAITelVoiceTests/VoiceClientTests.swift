@@ -215,14 +215,17 @@ final class VoiceClientTests: XCTestCase {
         _ = try XCTUnwrap(client.handleIncomingPush(pushPayload(callID: "2d3e4f50-6172-4839-8a41-5c6d7e8f9012")))
         let push = self.push
         let foreground = Task { try await client.register(push: push) }
-        // 두 등록이 모두 같은 새 연결로 나간다.
-        for _ in 0..<2 {
-            let r = try await t.next { $0.method == "REGISTER" }
-            t.deliver(reply(to: r, 200, "OK", extra: [
-                ("Contact", r.headers.first("Contact")!.replacingOccurrences(of: "expires=604800", with: "expires=3600")),
-                ("Feature-Caps", "*;+sip.pns=\"apns\""),
-            ]))
+        // 두 등록이 모두 같은 새 연결로 나간다. 버려질 연결로 하나가 먼저 나갈 수도 있어, 온 등록에는 모두 답한다.
+        let edge = Task {
+            while !Task.isCancelled {
+                guard let r = try? await t.next({ $0.method == "REGISTER" }) else { continue }
+                t.deliver(reply(to: r, 200, "OK", extra: [
+                    ("Contact", r.headers.first("Contact")!.replacingOccurrences(of: "expires=604800", with: "expires=3600")),
+                    ("Feature-Caps", "*;+sip.pns=\"apns\""),
+                ]))
+            }
         }
+        defer { edge.cancel() }
         let state = try await foreground.value
         XCTAssertEqual(state, .registered(expires: 3600, pushSupported: true), "겹친 등록도 실패가 아니라 새 연결의 결과를 돌려준다")
         XCTAssertEqual(t.connects, 2, "처음 연결 + 푸시 뒤 새 연결 하나")
