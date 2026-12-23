@@ -53,7 +53,8 @@ private final class RedirectBlocker: NSObject, URLSessionTaskDelegate {
   }
 
   func call<T: Decodable>(
-    _ method: String, _ path: String, _ body: [String: String]? = nil, sdkToken: String? = nil
+    _ method: String, _ path: String, _ body: [String: String]? = nil, sdkToken: String? = nil,
+    timeout: TimeInterval? = nil
   ) async throws -> T {
     let base: URL
     let token: String
@@ -72,6 +73,7 @@ private final class RedirectBlocker: NSObject, URLSessionTaskDelegate {
     }
     var request = URLRequest(url: base.appending(path: "v2/" + path))
     request.httpMethod = method
+    if let timeout { request.timeoutInterval = timeout }
     request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
     if sdkToken != nil {
       request.setValue("ios", forHTTPHeaderField: "X-Verify-Platform")
@@ -85,6 +87,10 @@ private final class RedirectBlocker: NSObject, URLSessionTaskDelegate {
     let response: URLResponse
     do { (data, response) = try await send(request) } catch { throw VerifyError.network }
     guard let http = response as? HTTPURLResponse else { throw VerifyError.invalid }
+    // Only codes the caller-number flow introduced. Every other response keeps its meaning.
+    if !(200...201).contains(http.statusCode), let error = CallerNumberError(response: data) {
+      throw error
+    }
     switch http.statusCode {
     case 200, 201: break
     case 401, 403: throw VerifyError.unauthorized

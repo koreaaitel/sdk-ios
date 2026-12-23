@@ -2,7 +2,7 @@
 
 Swift 6 · iOS 16 이상. 실제 인증은 승인된 시험 계정과 앱으로 제한됩니다.
 
-사용자가 직접 보낸 인증 문자의 발신번호와 앱 설치 키의 서명을 서버에서 확인합니다. 번호 명의자 확인(CI), 동일 SIM 또는 동일 단말에서의 문자 발송을 보장하지 않습니다. 전화 발신이나 발신번호 표시 권한을 부여하지 않습니다.
+기본형은 사용자가 직접 보낸 인증 문자의 발신번호와 앱 설치 키의 서명을 서버에서 확인합니다. 번호 명의자 확인(CI), 동일 SIM 또는 동일 단말에서의 문자 발송을 보장하지 않습니다. 전화 발신이나 발신번호 표시 권한을 부여하지 않습니다.
 
 ## 설치
 
@@ -56,6 +56,30 @@ SDK는 backend 경로 뒤에 아래 경로를 추가합니다. 고객사 서버�
 2. 반환된 요청을 `SMSComposer`로 표시합니다. 사용자가 발신 회선을 선택하고 직접 전송합니다. 취소하거나 실패하면 `cancelVerification(_:)`을 호출합니다.
 3. 전송 결과가 sent인 경우에만 `completeVerification()`을 호출합니다. 서버가 pending이면 2초 간격으로 확인합니다. 연결이 끊기면 `getVerification(_:)`으로 상태를 확인합니다. 세션 ID는 `pendingSessionID`로 조회할 수 있습니다. 앱 종료로 토큰을 잃으면 고객사 서버에서 상태를 복원하고 미완료 세션은 취소 후 다시 시작합니다.
 4. 등록 후 `getBinding(_:)`, `verifyBinding(_:)`, `unbindDevice(_:)`에 연결 ID를 전달합니다. 해제 후 다시 등록하려면 새 번호 인증이 필요합니다.
+
+## 010 발신번호 등록
+
+010 번호로 전화를 걸기 전에 사용자가 그 번호의 주인인지 확인하고 이 기기를 등록합니다. 010 발신을 사용하도록 승인된 계정에서만 동작합니다. 웹 창이나 통신사 앱을 열지 않고 앱 안에서 진행합니다. 본인인증 결과를 회원가입이나 성인 확인에 사용할 수 없습니다.
+
+```swift
+CallerNumberView(client: client) { registration in
+    // 화면 전환에만 사용합니다. 등록 여부는 고객사 서버가 확인합니다.
+    showCallScreen(registration.callerProfileID)
+}
+```
+
+- 이름, 주민등록번호 앞 7자리, 통신사, 인증번호는 앱에서 한국AI통신으로 직접 보냅니다. 고객사 서버와 로그에 남기지 않습니다. SDK도 저장하지 않습니다.
+- 고객사 서버는 `POST /v2/verification-sessions`의 `policyId`를 그대로 전달하고, 완료 후 `GET /v2/verification-sessions/{id}`로 `callerProfileId`를 확인해 회원과 연결합니다.
+- 해외에서도 인증 문자를 받아야 하므로 기존 010 회선이 켜져 있어야 합니다.
+
+화면을 직접 만들 때는 `CallerConsent.text`를 그대로 보여 주고 동의를 받은 뒤 아래 순서로 호출합니다.
+
+1. `beginCallerNumber(_:)`로 시작하고 `sendCallerCode(to:)`로 인증번호를 요청합니다. 다시 받을 때는 `resendCallerCode()`를 호출합니다.
+2. `CallerNumberError.sendUnconfirmed`는 발송 여부를 알 수 없다는 뜻입니다. 자동으로 다시 보내지 말고 인증번호 입력칸을 보여 줍니다.
+3. `completeCallerNumber(code:)`로 등록을 마칩니다. `unconfirmed`면 같은 인증번호로 다시 호출해도 됩니다.
+4. 화면을 닫으면 `cancelCallerNumber()`를 호출합니다.
+
+Debug 빌드에서는 `KoreaAITelVerify.callerNumberDemo()`로 외부 요청 없이 화면을 확인할 수 있습니다.
 
 ## 샘플과 테스트
 

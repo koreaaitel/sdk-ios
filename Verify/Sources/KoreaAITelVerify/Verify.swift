@@ -36,7 +36,7 @@ public struct DeviceBinding: Decodable, Sendable {
   let challengeId: String?
 }
 
-private struct Ticket: Decodable {
+struct Ticket: Decodable {
   let verificationSessionId: String
   let sessionToken: String?
 }
@@ -48,8 +48,9 @@ private struct Challenge: Decodable {
 @MainActor public final class KoreaAITelVerify {
   var http: HTTP
   let key: (Bool) throws -> any SigningKey
-  private var busy = false
-  public private(set) var pendingSessionID: String?
+  var busy = false
+  public internal(set) var pendingSessionID: String?
+  var caller: CallerNumberSession?
   private var pending: (VerificationRequest, String, any SigningKey)?
 
   #if os(iOS)
@@ -130,9 +131,10 @@ private struct Challenge: Decodable {
     }
     throw VerifyError.expired
   }
-  private func clear(_ id: String) {
+  func clear(_ id: String) {
     if pendingSessionID == id {
       pending = nil
+      caller = nil
       pendingSessionID = nil
     }
   }
