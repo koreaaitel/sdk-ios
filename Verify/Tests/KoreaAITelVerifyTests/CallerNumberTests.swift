@@ -92,7 +92,10 @@ private struct Key: SigningKey {
     let s = Server()
     let c = try await s.begun()
     s.replies = [(200, s.sent), (200, s.result("verified"))]
-    _ = try await c.sendCallerCode(to: applicant)
+    await #expect(throws: CallerNumberError.updateRequired) {
+      try await c.sendCallerCode(to: applicant, consentVersion: "2000-01-01")
+    }
+    _ = try await c.sendCallerCode(to: applicant, consentVersion: CallerConsent.version)
     let value = try await c.completeCallerNumber(code: "123456")
     #expect(value == .init(callerProfileID: s.profile, deviceBindingID: s.binding))
     #expect(c.pendingSessionID == nil)
@@ -146,7 +149,7 @@ private struct Key: SigningKey {
     #expect(c.pendingSessionID == s.id)
     s.replies = [(0, [:])]
     await #expect(throws: CallerNumberError.sendUnconfirmed) {
-      try await c.sendCallerCode(to: applicant)
+      try await c.sendCallerCode(to: applicant, consentVersion: CallerConsent.version)
     }
     #expect(s.replies.isEmpty)
   }
@@ -178,7 +181,7 @@ private struct Key: SigningKey {
         try await c.beginCallerNumber("01000000000")
         Issue.record("accepted \(field)")
       } catch { #expect("\(error)" == "\(expected)") }
-      await #expect(throws: VerifyError.busy) { try await c.sendCallerCode(to: applicant) }
+      await #expect(throws: VerifyError.busy) { try await c.sendCallerCode(to: applicant, consentVersion: CallerConsent.version) }
     }
     let s = Server()
     let c = try await s.begun()

@@ -8,9 +8,12 @@
 
 | 위치 | 역할 |
 | --- | --- |
-| [App](App) | SwiftUI 앱. 번호 등록 화면은 SDK의 `CallerNumberView`를 그대로 사용합니다. |
+| [RegisterNumber.swift](App/RegisterNumber.swift) | 번호 등록 화면 |
+| [Dialer.swift](App/Dialer.swift) | 키패드와 통화 화면 |
 | [Phone.swift](App/Phone.swift) | 등록 결과 보관, 통화 허가 요청, CallKit 발신 |
 | [Server](Server/server.mjs) | 고객사 서버 예제. 로그인한 사용자의 요청만 한국AI통신 API로 전달합니다. |
+
+번호 등록과 통화 화면은 SDK에 들어 있지 않습니다. 이 예제의 화면은 참고용이며, 그대로 가져가 고치거나 앱 디자인에 맞게 새로 만들면 됩니다.
 
 앱에는 API 키를 넣지 않습니다. 이름과 주민등록번호 앞 7자리, 인증번호는 앱에서 한국AI통신으로 바로 가며 고객사 서버를 지나지 않습니다.
 
@@ -87,10 +90,23 @@ iPhone은 통화 서버의 5063 포트로 연결합니다. 회사 와이파이�
 1. Swift 패키지 `https://github.com/koreaaitel/sdk-ios.git`에서 `KoreaAITelVerify`와 `KoreaAITelVoice`를 추가합니다.
 2. 앱 타깃에 **App Attest**와 **Background Modes → Audio, Voice over IP**를 켭니다.
 3. `NSMicrophoneUsageDescription`과 `NSCameraUsageDescription`을 적습니다. 카메라는 사용하지 않지만 WebRTC에 관련 코드가 들어 있어 필요합니다.
-4. 등록 화면으로 `CallerNumberView`를 표시하고, 완료되면 `deviceBindingID`를 저장합니다.
+4. [번호 등록 화면](../../Verify/README.md#010-발신번호-등록)을 만들고, 완료되면 `deviceBindingID`를 저장합니다.
 5. 통화 버튼을 누를 때마다 `authorizeCall`로 허가를 받고 `VoiceCallKit.startCall`로 겁니다. 허가는 30초 동안 한 번만 쓸 수 있습니다.
 
-전체 코드는 [Phone.swift](App/Phone.swift)의 `dial()`에 있습니다.
+6. 통화 화면을 만듭니다. 앱을 열어 둔 채 전화를 걸면 iOS가 통화 화면을 띄우지 않으므로 앱에 화면이 필요합니다.
+
+전화를 거는 코드는 [Phone.swift](App/Phone.swift)의 `dial()`에 있습니다.
+
+### 통화 화면에서 쓰는 기능
+
+| 필요한 것 | 사용할 것 |
+| --- | --- |
+| 거는 중, 통화 중, 끝남 | `VoiceCallKit.onPhaseChange`의 `connecting`, `active`, `idle` |
+| 끝난 이유 | `VoiceCallKit.onEvent` |
+| 소리 끔 | `setMuted(_:)` |
+| 통화 중 번호 입력 | `sendDigits(_:)` |
+| 스피커 | `AVAudioSession.sharedInstance().overrideOutputAudioPort(_:)` |
+| 끊기 | `end()` |
 
 ## 전화가 걸리지 않을 때
 

@@ -37,7 +37,7 @@ private struct Root: View {
           Button("010 번호 등록") { registering = true }.buttonStyle(.borderedProminent)
         }
         .navigationDestination(isPresented: $registering) {
-          CallerNumberView(client: verify) {
+          RegisterNumber(client: verify) {
             phone.registered($0)
             registering = false
           }
