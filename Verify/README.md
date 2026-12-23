@@ -82,7 +82,7 @@ saveBinding(registration.deviceBindingID)
 
 | 입력 | 형식 |
 | --- | --- |
-| 이름 | 1~50자 |
+| 이름 | 50자 이하 |
 | 주민등록번호 | 앞 6자리와 뒤 첫 자리만. 나머지는 받지 않습니다. |
 | 통신사 | `CallerOperator.allCases`와 `title` |
 | 휴대폰 번호 | 010으로 시작하는 11자리 |

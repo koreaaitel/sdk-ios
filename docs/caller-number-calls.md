@@ -4,16 +4,20 @@
 
 화면은 앱에서 직접 만들고, SDK는 등록과 통화 기능을 제공합니다.
 
-전체 흐름
+처음 한 번
 
 1. 한국AI통신에 앱을 등록합니다.
 2. 고객사 서버를 준비합니다.
 3. 앱에 SDK를 넣습니다.
-4. 사용자가 010 번호를 등록합니다.
-5. 고객사 서버가 등록 결과를 확인합니다.
-6. 사용자가 전화를 걸고 통화합니다.
 
-1~3은 처음 한 번만 합니다. 4~5는 사용자가 번호를 등록할 때, 6은 전화를 걸 때마다 합니다.
+사용자가 번호를 등록할 때
+
+4. 앱에서 010 번호를 등록합니다.
+5. 고객사 서버에서 등록 결과를 확인합니다.
+
+전화를 걸 때마다
+
+6. 앱에서 전화를 걸고 통화합니다.
 
 ## 1. 한국AI통신에 앱 등록하기
 
@@ -292,7 +296,7 @@ extension CallService {
         try AVAudioSession.sharedInstance().overrideOutputAudioPort(on ? .speaker : .none)
     }
 
-    func pressKey(_ key: String) { calls.sendDigits(key) }   // 0~9, *, #
+    func pressKey(_ key: String) { calls.sendDigits(key) }   // 숫자, *, #
 
     func hangUp() { calls.end() }
 }

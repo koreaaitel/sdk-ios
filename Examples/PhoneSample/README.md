@@ -56,7 +56,7 @@ node --env-file=Server/.env Server/server.mjs
 cloudflared tunnel --url http://127.0.0.1:8787
 ```
 
-화면에 나온 `https://….trycloudflare.com` 주소를 앱 설정에 사용합니다. 로그에 `Registered tunnel connection`이 나와야 연결된 상태입니다. 주소가 만들어진 뒤 접속되기까지 1~2분 걸릴 수 있습니다. 다시 실행하면 주소가 바뀌므로 앱도 다시 설치합니다. 회사 네트워크가 7844 포트를 막으면 연결되지 않습니다.
+화면에 나온 `https://….trycloudflare.com` 주소를 앱 설정에 사용합니다. 로그에 `Registered tunnel connection`이 나와야 연결된 상태입니다. 주소가 만들어진 뒤 접속되기까지 1분에서 2분 걸릴 수 있습니다. 다시 실행하면 주소가 바뀌므로 앱도 다시 설치합니다. 회사 네트워크가 7844 포트를 막으면 연결되지 않습니다.
 
 임시 주소는 개발용입니다. 실제 서비스에서는 자체 HTTPS 서버를 사용합니다.
 
