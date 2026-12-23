@@ -93,10 +93,20 @@ public final class VoiceCallKit: NSObject, VoiceClientDelegate, @preconcurrency 
     @discardableResult
     public func attach(_ next: VoiceClient?) -> Bool {
         guard phase == .idle else { return false }
+        // 앱이 정한 회선이 우선이다. 발신이 끝난 뒤 되돌리려던 회선은 버린다(로그아웃 뒤 이전 회선이 붙지 않게).
+        restoreClient = nil
+        if let used = oneCallClient {
+            oneCallClient = nil
+            closeLater(used)
+        }
+        swap(to: next)
+        return true
+    }
+
+    private func swap(to next: VoiceClient?) {
         if client?.delegate === self { client?.delegate = nil }
         client = next
         next?.delegate = self
-        return true
     }
 
     /// PushKit 콜백에서 즉시 호출한다. 잘못된 푸시도 nil로 전달해 보고 후 종료한다.
@@ -167,8 +177,9 @@ public final class VoiceCallKit: NSObject, VoiceClientDelegate, @preconcurrency 
         invite = nil
         startSession = nil
         outgoing = OutgoingRequest()
-        phase = .idle
+        // 회선을 먼저 되돌린다. idle 알림을 받은 앱이 회선을 바꾸면 그 결정이 마지막이 된다.
         restoreAfterCall()
+        phase = .idle
     }
 
     /// 서버가 허가한 통화 한 건을 시스템 통화 화면으로 건다. 착신용 클라이언트는 통화가 끝나면 되돌린다.
@@ -182,23 +193,31 @@ public final class VoiceCallKit: NSObject, VoiceClientDelegate, @preconcurrency 
     public func startCall(to destination: String, line: String, callID: UUID, expiresAt: Date,
                           client next: VoiceClient) -> Bool {
         guard phase == .idle, oneCallClient == nil else { return false }
-        let previous = client
-        guard attach(next) else { return false }
-        oneCallClient = next
-        restoreClient = previous
+        useForOneCall(next)
         let started = requestOutgoing(to: destination, id: callID, deadline: expiresAt.timeIntervalSinceReferenceDate) { id in
             next.connect(to: destination, callerID: line, uuid: id)
         }
-        if !started { restoreAfterCall() }
+        if !started, phase == .idle { restoreAfterCall() }
         return started
+    }
+
+    func useForOneCall(_ next: VoiceClient) {
+        restoreClient = client
+        oneCallClient = next
+        swap(to: next)
     }
 
     private func restoreAfterCall() {
         guard let used = oneCallClient else { return }
+        let previous = restoreClient
         oneCallClient = nil
-        attach(restoreClient)
         restoreClient = nil
-        // BYE 가 나갈 시간을 준 뒤 이 통화의 연결을 닫는다.
+        swap(to: previous)
+        closeLater(used)
+    }
+
+    /// BYE 가 나갈 시간을 준 뒤 한 통화용 연결을 닫는다.
+    private func closeLater(_ used: VoiceClient) {
         Task {
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             await used.disconnectIfIdle()
