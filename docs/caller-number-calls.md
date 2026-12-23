@@ -47,7 +47,7 @@
 
 ### 앱: SDK 설치
 
-1. Xcode에서 `https://github.com/koreaaitel/sdk-ios.git` 패키지를 추가하고 `KoreaAITelVerify`와 `KoreaAITelVoice`를 연결합니다.
+1. Xcode에서 `https://github.com/koreaaitel/sdk-ios.git` 패키지의 0.4.0 버전을 추가하고 `KoreaAITelVerify`와 `KoreaAITelVoice`를 연결합니다.
 2. Signing & Capabilities에서 App Attest와 Background Modes의 Audio, Voice over IP를 켭니다.
 3. Info.plist에 `NSMicrophoneUsageDescription`과 `NSCameraUsageDescription`을 적습니다. 카메라는 켜지 않지만 음성 통화 라이브러리에 관련 코드가 있어 필요합니다.
 
@@ -226,6 +226,8 @@ func didTapRegister() async {
 
 이제 이 아이폰에서 등록한 번호로 전화를 걸 수 있습니다. 등록은 30일 동안 유효합니다.
 
+번호 하나는 휴대폰 한 대에만 등록됩니다. 같은 번호를 다른 휴대폰에 등록하면 이전 휴대폰의 등록은 해제됩니다.
+
 ## 4단계. 결과 확인
 
 ### 고객사 서버
@@ -282,7 +284,7 @@ func didTapCall() async {
             deviceBindingID: deviceBindingID)
         startCall(access)   // 6단계
     } catch CallerNumberError.registrationInvalid {
-        // 등록이 만료됐거나 앱을 다시 설치했습니다. 번호를 다시 등록합니다.
+        // 등록이 만료됐거나, 앱을 다시 설치했거나, 같은 번호를 다른 휴대폰에 등록했습니다. 번호를 다시 등록합니다.
         UserDefaults.standard.removeObject(forKey: "deviceBindingID")
         showRegistration()
     } catch {

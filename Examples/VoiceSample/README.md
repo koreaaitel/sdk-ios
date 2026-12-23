@@ -1,4 +1,4 @@
-# Voice Sample · v0.3.0 Preview
+# Voice Sample · v0.4.0 Preview
 
 한 개의 070 회선을 받는 SwiftUI 예제입니다. 이 저장소 루트의 `KoreaAITelVoice` 패키지를 직접 사용합니다. Xcode 16 이상과 iOS 17 이상이 필요합니다.
 

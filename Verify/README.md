@@ -1,4 +1,4 @@
-# KoreaAITelVerify for iOS · 0.3.0
+# KoreaAITelVerify for iOS · 0.4.0
 
 Swift 6 · iOS 16 이상. 실제 인증은 승인된 시험 계정과 앱으로 제한됩니다.
 
@@ -6,7 +6,7 @@ Swift 6 · iOS 16 이상. 실제 인증은 승인된 시험 계정과 앱으로 
 
 ## 설치
 
-`https://github.com/koreaaitel/sdk-ios.git`의 0.3.0 버전을 Xcode 패키지로 추가하고 앱 타깃에서 `KoreaAITelVerify` 제품을 선택합니다. WebRTC 의존성 해석까지 제외하려면 저장소를 체크아웃하고 `Verify/` 폴더를 로컬 Swift 패키지로 추가합니다. 두 방법 중 하나만 사용합니다.
+`https://github.com/koreaaitel/sdk-ios.git`의 0.4.0 버전을 Xcode 패키지로 추가하고 앱 타깃에서 `KoreaAITelVerify` 제품을 선택합니다. WebRTC 의존성 해석까지 제외하려면 저장소를 체크아웃하고 `Verify/` 폴더를 로컬 Swift 패키지로 추가합니다. 두 방법 중 하나만 사용합니다.
 
 ## 앱 연동
 
